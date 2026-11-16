@@ -1,0 +1,16 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Default deny
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    // Scoped strictly to authenticated UID
+    match /users/{userId}/receipts/{receiptId}/{fileName} {
+      allow read, write: if request.auth != null && request.auth.uid == userId
+                         && request.resource.size < 15 * 1024 * 1024 // max 15MB
+                         && request.resource.contentType.matches('image/.*');
+    }
+  }
+}

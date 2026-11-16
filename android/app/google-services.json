@@ -1,0 +1,30 @@
+{
+  "project_info": {
+    "project_number": "838280732037",
+    "firebase_url": "https://pocketwise-ai-87c67-default-rtdb.asia-southeast1.firebasedatabase.app",
+    "project_id": "pocketwise-ai-87c67",
+    "storage_bucket": "pocketwise-ai-87c67.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:838280732037:android:b5c76ec5b8b7b7096c78ec",
+        "android_client_info": {
+          "package_name": "com.pocketwise.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCAsTZxMk1MoRxk0AZVKQ_-PwAZSuNBRqo"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

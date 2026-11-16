@@ -1,0 +1,26 @@
+import React from 'react';
+import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { AuthStackParamList } from './types';
+import { WelcomeScreen } from '../features/auth/screens/WelcomeScreen';
+import { SignInScreen } from '../features/auth/screens/SignInScreen';
+import { SignUpScreen } from '../features/auth/screens/SignUpScreen';
+
+const Stack = createNativeStackNavigator<AuthStackParamList>();
+
+export const AuthNavigator: React.FC = () => {
+  return (
+    <Stack.Navigator screenOptions={{ headerShown: false }}>
+      <Stack.Screen name="Welcome" component={WelcomeScreen} />
+      <Stack.Screen
+        name="SignIn"
+        component={SignInScreen}
+        options={{ headerShown: true, title: 'Đăng nhập' }}
+      />
+      <Stack.Screen
+        name="SignUp"
+        component={SignUpScreen}
+        options={{ headerShown: true, title: 'Đăng ký' }}
+      />
+    </Stack.Navigator>
+  );
+};

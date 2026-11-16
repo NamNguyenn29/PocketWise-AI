@@ -1,0 +1,35 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "users": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid",
+        "profile": {
+          ".validate": "newData.hasChildren(['currency', 'locale'])"
+        },
+        "transactions": {
+          "$transactionId": {
+            ".validate": "newData.hasChildren(['type', 'amount', 'categoryId', 'transactionDate'])"
+          }
+        },
+        "monthlyIncomes": {
+          "$monthId": {
+            ".validate": "newData.hasChildren(['amount'])"
+          }
+        },
+        "receipts": {
+          "$receiptId": {
+            ".validate": "newData.hasChildren(['currency', 'total'])"
+          }
+        },
+        "budgets": {
+          "$budgetId": {
+            ".validate": "newData.hasChildren(['month', 'categoryId', 'limitAmount'])"
+          }
+        }
+      }
+    }
+  }
+}
