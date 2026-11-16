@@ -11,6 +11,8 @@ import {
 import { getTransactionRepository } from '../../data/repositories/finance.factory';
 import { getSyncQueue } from '../../data/repositories/sync.factory';
 import { triggerSync } from '../sync/syncSlice';
+import { addRealNotification } from '../notifications/notificationSlice';
+import { formatVND } from '../../shared/utils/currency';
 
 export type ReceiptScanState = {
   activeDraft: Receipt | null;
@@ -168,6 +170,24 @@ export const confirmReceipt = createAsyncThunk(
         dispatch(triggerSync(uid));
       } catch (syncErr) {
         console.warn('Sync enqueue failed (offline):', syncErr);
+      }
+
+      // 4. Emit real notification
+      try {
+        dispatch(
+          addRealNotification({
+            id: `notif_rcpt_${confirmedReceipt.id}`,
+            uid,
+            type: 'receipt_scanned',
+            title: 'Hóa đơn đã được ghi nhận',
+            message: `Hóa đơn "${confirmedMerchant}" trị giá ${formatVND(confirmedTotal)} đã được xác nhận vào lịch sử chi tiêu.`,
+            timestamp: new Date().toISOString(),
+            isRead: false,
+            relatedId: newTransaction.id,
+          })
+        );
+      } catch {
+        // Notification emission failure should not block confirmation
       }
 
       return {

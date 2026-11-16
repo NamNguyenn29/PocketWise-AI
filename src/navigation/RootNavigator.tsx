@@ -6,6 +6,7 @@ import { loadTransactions } from '../features/transactions/transactionSlice';
 import { fetchMonthlyIncome, fetchAllMonthlyIncomes } from '../features/income/incomeSlice';
 import { fetchBudgets } from '../features/budgets/budgetSlice';
 import { triggerSync } from '../features/sync/syncSlice';
+import { fetchNotifications } from '../features/notifications/notificationSlice';
 import { getAuthRepository } from '../data/repositories/auth.factory';
 import { AuthNavigator } from './AuthNavigator';
 import { AppStackNavigator } from './AppStackNavigator';
@@ -32,6 +33,7 @@ export const RootNavigator: React.FC = () => {
         dispatch(fetchMonthlyIncome({ uid: user.uid, month: currentMonth }));
         dispatch(fetchAllMonthlyIncomes(user.uid));
         dispatch(fetchBudgets({ uid: user.uid, month: currentMonth }));
+        dispatch(fetchNotifications({ uid: user.uid, month: currentMonth }));
         dispatch(triggerSync(user.uid));
       } else {
         dispatch(clearCredentials());

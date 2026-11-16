@@ -10,6 +10,7 @@ import { SettingsScreen } from '../features/settings/screens/SettingsScreen';
 import { Home, ScanLine, ReceiptText, PieChart, Sparkles, Settings } from 'lucide-react-native';
 import { colors } from '../theme/tokens';
 import { useI18n } from '../i18n/useI18n';
+import { HeaderRightActions } from '../shared/components/HeaderRightActions';
 
 const Tab = createBottomTabNavigator<MainTabParamList>();
 
@@ -31,6 +32,8 @@ const renderSettingsIcon = ({ color, size }: TabIconProps) => (
   <Settings color={color} size={size} />
 );
 
+const renderHeaderRight = () => <HeaderRightActions />;
+
 export const MainTabNavigator: React.FC = () => {
   const { t } = useI18n();
 
@@ -38,6 +41,7 @@ export const MainTabNavigator: React.FC = () => {
     <Tab.Navigator
       screenOptions={{
         headerShown: true,
+        headerRight: renderHeaderRight,
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.onSurfaceVariant,
         tabBarStyle: {

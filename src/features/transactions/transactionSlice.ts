@@ -3,6 +3,8 @@ import { Transaction } from '../../domain/entities/transaction';
 import { getTransactionRepository } from '../../data/repositories/finance.factory';
 import { getSyncQueue, getRemoteDatabase } from '../../data/repositories/sync.factory';
 import { triggerSync } from '../sync/syncSlice';
+import { addRealNotification } from '../notifications/notificationSlice';
+import { formatVND } from '../../shared/utils/currency';
 
 export type TransactionState = {
   items: Transaction[];
@@ -73,6 +75,26 @@ export const saveTransaction = createAsyncThunk(
         dispatch(triggerSync(transaction.uid));
       } catch (syncErr) {
         console.warn('Sync enqueue failed (offline):', syncErr);
+      }
+
+      // Emit real notification for non-receipt transactions
+      if (transaction.source !== 'receipt') {
+        try {
+          dispatch(
+            addRealNotification({
+              id: `notif_tx_${transaction.id}`,
+              uid: transaction.uid,
+              type: 'transaction_added',
+              title: transaction.type === 'expense' ? 'Khoản chi tiêu mới' : 'Khoản thu nhập mới',
+              message: `Đã ghi nhận giao dịch "${transaction.merchantName || transaction.type}" trị giá ${formatVND(transaction.amount)}.`,
+              timestamp: transaction.createdAt || new Date().toISOString(),
+              isRead: false,
+              relatedId: transaction.id,
+            })
+          );
+        } catch {
+          // Notification emission failure should not block transaction save
+        }
       }
 
       return transaction;

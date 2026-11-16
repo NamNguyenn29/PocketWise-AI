@@ -7,6 +7,7 @@ import receiptReducer from '../features/receipt-scan/receiptSlice';
 import syncReducer from '../features/sync/syncSlice';
 import budgetReducer from '../features/budgets/budgetSlice';
 import settingsReducer from '../features/settings/settingsSlice';
+import notificationReducer from '../features/notifications/notificationSlice';
 
 export const store = configureStore({
   reducer: {
@@ -17,6 +18,7 @@ export const store = configureStore({
     sync: syncReducer,
     budgets: budgetReducer,
     settings: settingsReducer,
+    notifications: notificationReducer,
   },
   middleware: (getDefaultMiddleware) =>
     getDefaultMiddleware({
