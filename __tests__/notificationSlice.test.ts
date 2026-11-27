@@ -72,11 +72,12 @@ describe('Notification Redux Slice', () => {
     const store = configureStore({
       reducer: { notifications: notificationReducer },
     });
+    const dispatch = store.dispatch as any;
 
-    await store.dispatch(addRealNotification(dummyNotification));
-    await store.dispatch(addRealNotification(dummyNotification2));
+    await dispatch(addRealNotification(dummyNotification));
+    await dispatch(addRealNotification(dummyNotification2));
 
-    await store.dispatch(markAllNotificationsRead({ uid: 'user_1' }));
+    await dispatch(markAllNotificationsRead({ uid: 'user_1' }));
 
     const state = store.getState().notifications;
     expect(state.unreadCount).toBe(0);
@@ -87,11 +88,12 @@ describe('Notification Redux Slice', () => {
     const store = configureStore({
       reducer: { notifications: notificationReducer },
     });
+    const dispatch = store.dispatch as any;
 
-    await store.dispatch(addRealNotification(dummyNotification));
-    await store.dispatch(addRealNotification(dummyNotification2));
+    await dispatch(addRealNotification(dummyNotification));
+    await dispatch(addRealNotification(dummyNotification2));
 
-    await store.dispatch(deleteNotification({ uid: 'user_1', notificationId: 'n_1' }));
+    await dispatch(deleteNotification({ uid: 'user_1', notificationId: 'n_1' }));
 
     const state = store.getState().notifications;
     expect(state.items).toHaveLength(1);
@@ -103,11 +105,12 @@ describe('Notification Redux Slice', () => {
     const store = configureStore({
       reducer: { notifications: notificationReducer },
     });
+    const dispatch = store.dispatch as any;
 
-    await store.dispatch(addRealNotification(dummyNotification));
-    await store.dispatch(addRealNotification(dummyNotification2));
+    await dispatch(addRealNotification(dummyNotification));
+    await dispatch(addRealNotification(dummyNotification2));
 
-    await store.dispatch(clearAllNotifications({ uid: 'user_1' }));
+    await dispatch(clearAllNotifications({ uid: 'user_1' }));
 
     const state = store.getState().notifications;
     expect(state.items).toHaveLength(0);

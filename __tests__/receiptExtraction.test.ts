@@ -4,8 +4,8 @@ import receiptReducer, {
   confirmReceipt,
 } from '../src/features/receipt-scan/receiptSlice';
 import transactionReducer from '../src/features/transactions/transactionSlice';
-import { RuleBasedExtractor } from '../src/ai/extraction/ruleBasedExtractor';
-import { MockOcrService } from '../src/ai/ocr/mockOcrService';
+import { QwenLlamaExtractor } from '../src/ai/extraction/qwenLlamaExtractor';
+import { MockOcrService } from './testDoubles';
 import { checkReceiptConsistency } from '../src/ai/extraction/consistencyChecker';
 import { ReceiptExtractionSchema } from '../src/ai/extraction/extraction.schema';
 import {
@@ -19,7 +19,7 @@ import { LocalTransactionRepository } from '../src/data/local/localTransaction.r
 
 describe('Receipt AI Pipeline & Review UX (Phase 3 & 4)', () => {
   let ocrService: MockOcrService;
-  let extractor: RuleBasedExtractor;
+  let extractor: QwenLlamaExtractor;
   let receiptRepo: LocalReceiptRepository;
   let txRepo: LocalTransactionRepository;
 
@@ -35,9 +35,11 @@ Ngày: 12/11/2026 14:20
 
 TỔNG TIỀN: 94.000
     `.trim());
-    extractor = new RuleBasedExtractor();
-    receiptRepo = new LocalReceiptRepository();
-    txRepo = new LocalTransactionRepository();
+    extractor = new QwenLlamaExtractor();
+    receiptRepo = new LocalReceiptRepository(`@test/rcpt_${Date.now()}_${Math.random()}`);
+    txRepo = new LocalTransactionRepository(`@test/rcpt_tx_${Date.now()}_${Math.random()}`);
+    receiptRepo.clear();
+    txRepo.clear();
 
     setOcrService(ocrService);
     setReceiptExtractor(extractor);
@@ -222,6 +224,29 @@ Tiền mặt:                         500,000
     expect(report.isValid).toBe(false);
     expect(report.totalMismatch).toBe(true);
     expect(report.warnings.length).toBeGreaterThan(0);
+  });
+
+  it('accounts for VAT tax and discount accurately in consistency check', () => {
+    const extractionWithTax = {
+      merchantName: 'WinMart',
+      receiptDate: '2026-11-14',
+      currency: 'VND' as const,
+      subtotal: 100000,
+      tax: 8000,
+      discount: 5000,
+      total: 103000, // 100k - 5k + 8k = 103k
+      paymentMethod: 'Tiền mặt',
+      items: [
+        { name: 'Item A', quantity: 1, unitPrice: 60000, totalPrice: 60000 },
+        { name: 'Item B', quantity: 1, unitPrice: 40000, totalPrice: 40000 },
+      ],
+      suggestedCategoryId: 'cat_food',
+      uncertainties: [],
+    };
+
+    const report = checkReceiptConsistency(extractionWithTax);
+    expect(report.totalMismatch).toBe(false);
+    expect(report.isValid).toBe(true);
   });
 
   it('completes scan-to-draft flow without creating a confirmed transaction', async () => {

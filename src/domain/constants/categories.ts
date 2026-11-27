@@ -82,3 +82,24 @@ export const DEFAULT_CATEGORIES: Category[] = [
     isDefault: true,
   },
 ];
+
+const LEGACY_CATEGORY_MAP: Record<string, string> = {
+  cat_housing: 'cat_bills',
+  cat_other: 'cat_other_expense',
+};
+
+export function normalizeCategoryId(categoryId: string): string {
+  return LEGACY_CATEGORY_MAP[categoryId] || categoryId;
+}
+
+export function getCategoryDisplayName(
+  categoryId: string,
+  translatedCategories?: Record<string, string>
+): string {
+  const normalized = normalizeCategoryId(categoryId);
+  if (translatedCategories && translatedCategories[normalized]) {
+    return translatedCategories[normalized];
+  }
+  const found = DEFAULT_CATEGORIES.find((c) => c.id === normalized);
+  return found ? found.name : categoryId;
+}

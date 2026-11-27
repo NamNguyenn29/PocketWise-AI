@@ -1,38 +1,47 @@
 import React, { useState } from 'react';
-import { StyleSheet, View, ScrollView } from 'react-native';
-import { Card, Text, Button, TextInput, HelperText } from 'react-native-paper';
+import { StyleSheet, ScrollView } from 'react-native';
+import { Card, Button, TextInput, HelperText } from 'react-native-paper';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { Check } from 'lucide-react-native';
 import { AppStackParamList } from '../../../navigation/types';
 import { useAppDispatch, useAppSelector } from '../../../app/store';
-import { setCredentials } from '../../auth/authSlice';
+import { updateUserProfile } from '../../auth/authSlice';
 import { useI18n } from '../../../i18n/useI18n';
 import { colors, spacing, borderRadius } from '../../../theme/tokens';
-import { Check, ArrowLeft } from 'lucide-react-native';
 
 type Props = NativeStackScreenProps<AppStackParamList, 'EditProfile'>;
+
+const renderCheckIcon = ({ size, color }: { size: number; color: string }) => (
+  <Check size={size} color={color} />
+);
 
 export const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
   const { t } = useI18n();
   const dispatch = useAppDispatch();
   const auth = useAppSelector((state) => state.auth);
 
-  const [displayName, setDisplayName] = useState(auth.displayName || '');
-  const [phone, setPhone] = useState('');
+  const [displayName, setDisplayName] = useState(auth.displayName || auth.profile?.displayName || '');
+  const [phone, setPhone] = useState(auth.profile?.phoneNumber || '');
   const [savedSuccess, setSavedSuccess] = useState(false);
 
-  const handleSave = () => {
-    if (auth.uid) {
-      dispatch(
-        setCredentials({
-          uid: auth.uid,
-          email: auth.email,
-          displayName: displayName.trim() || auth.displayName,
-        })
-      );
+  const handleSave = async () => {
+    if (!auth.uid) {
+      return;
+    }
+    const result = await dispatch(
+      updateUserProfile({
+        uid: auth.uid,
+        email: auth.email,
+        displayName,
+        phoneNumber: phone,
+        existingProfile: auth.profile,
+      })
+    );
+    if (updateUserProfile.fulfilled.match(result)) {
       setSavedSuccess(true);
       setTimeout(() => {
         navigation.goBack();
-      }, 800);
+      }, 600);
     }
   };
 
@@ -63,12 +72,17 @@ export const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
           <TextInput
             label="Số điện thoại"
             value={phone}
-            onChangeText={setPhone}
+            onChangeText={(text) => {
+              setPhone(text);
+              setSavedSuccess(false);
+            }}
             placeholder="0987 654 321"
             keyboardType="phone-pad"
             mode="outlined"
             style={styles.input}
           />
+
+          {auth.error ? <HelperText type="error">{auth.error}</HelperText> : null}
 
           {savedSuccess && (
             <HelperText type="info" style={styles.successText}>
@@ -78,7 +92,9 @@ export const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
 
           <Button
             mode="contained"
-            icon={({ size, color }) => <Check size={size} color={color} />}
+            icon={renderCheckIcon}
+            loading={auth.isLoading}
+            disabled={auth.isLoading}
             onPress={handleSave}
             style={styles.saveButton}
             contentStyle={styles.buttonContent}
@@ -88,6 +104,7 @@ export const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
 
           <Button
             mode="outlined"
+            disabled={auth.isLoading}
             onPress={() => navigation.goBack()}
             style={styles.cancelButton}
           >

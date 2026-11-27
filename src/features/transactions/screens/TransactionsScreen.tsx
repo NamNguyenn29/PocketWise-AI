@@ -1,11 +1,20 @@
 import React, { useState } from 'react';
 import { StyleSheet, View, FlatList, TouchableOpacity } from 'react-native';
-import { Text, Searchbar, FAB, Surface, Dialog, Portal, Button, IconButton } from 'react-native-paper';
-import { ReceiptText, Plus, Trash2, Filter, ArrowRight } from 'lucide-react-native';
+import { Text, Searchbar, FAB, Surface, Dialog, Portal, Button, Chip } from 'react-native-paper';
+import { ReceiptText, Plus, Filter, ArrowRight, X } from 'lucide-react-native';
 import { useNavigation } from '@react-navigation/native';
 import { useAppDispatch, useAppSelector } from '../../../app/store';
-import { removeTransaction } from '../transactionSlice';
-import { DEFAULT_CATEGORIES } from '../../../domain/constants/categories';
+import {
+  removeTransaction,
+  setSearchKeyword,
+  setFilterType,
+  setFilterCategory,
+} from '../transactionSlice';
+import {
+  DEFAULT_CATEGORIES,
+  getCategoryDisplayName,
+  normalizeCategoryId,
+} from '../../../domain/constants/categories';
 import { formatVND } from '../../../shared/utils/currency';
 import { Transaction } from '../../../domain/entities/transaction';
 import { useI18n } from '../../../i18n/useI18n';
@@ -15,34 +24,53 @@ const renderPlusIcon = ({ size, color }: { size: number; color: string }) => (
   <Plus size={size} color={color} />
 );
 
+const renderFilterIcon = ({ size, color }: { size: number; color: string }) => (
+  <Filter size={size} color={color} />
+);
+
+const renderClearIcon = ({ size, color }: { size: number; color: string }) => (
+  <X size={size} color={color} />
+);
+
 export const TransactionsScreen: React.FC = () => {
   const dispatch = useAppDispatch();
   const navigation = useNavigation<any>();
   const { t, language } = useI18n();
   const auth = useAppSelector((state) => state.auth);
-  const transactions = useAppSelector((state) => state.transactions.items);
+  const {
+    items: transactions,
+    searchKeyword,
+    filterType,
+    filterCategory,
+  } = useAppSelector((state) => state.transactions);
 
-  const [searchQuery, setSearchQuery] = useState('');
   const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
 
-  // Filter out soft-deleted records and apply search query
-  const filteredTransactions = transactions.filter((t) => {
-    if (t.deletedAt) {
+  const hasActiveFilter = filterType !== 'all' || filterCategory !== null;
+
+  const filteredTransactions = transactions.filter((tx) => {
+    if (tx.deletedAt) {
       return false;
     }
-    if (!searchQuery.trim()) {
+    if (filterType !== 'all' && tx.type !== filterType) {
+      return false;
+    }
+    if (filterCategory && normalizeCategoryId(tx.categoryId) !== normalizeCategoryId(filterCategory)) {
+      return false;
+    }
+    if (!searchKeyword.trim()) {
       return true;
     }
-    const q = searchQuery.toLowerCase();
-    const merchantMatch = t.merchantName?.toLowerCase().includes(q);
-    const noteMatch = t.note?.toLowerCase().includes(q);
-    const cat = DEFAULT_CATEGORIES.find((c) => c.id === t.categoryId);
+    const q = searchKeyword.toLowerCase();
+    const merchantMatch = tx.merchantName?.toLowerCase().includes(q);
+    const noteMatch = tx.note?.toLowerCase().includes(q);
+    const cat = DEFAULT_CATEGORIES.find((c) => c.id === normalizeCategoryId(tx.categoryId));
     const catMatch = cat?.name.toLowerCase().includes(q);
     return Boolean(merchantMatch || noteMatch || catMatch);
   });
 
   const getCategoryName = (catId: string) => {
-    return t.categories[catId as keyof typeof t.categories] || catId;
+    return getCategoryDisplayName(catId, t.categories);
   };
 
   const confirmDelete = () => {
@@ -50,6 +78,12 @@ export const TransactionsScreen: React.FC = () => {
       dispatch(removeTransaction({ uid: auth.uid, transactionId: deleteTargetId }));
       setDeleteTargetId(null);
     }
+  };
+
+  const clearFilters = () => {
+    dispatch(setFilterType('all'));
+    dispatch(setFilterCategory(null));
+    dispatch(setSearchKeyword(''));
   };
 
   const renderItem = ({ item }: { item: Transaction }) => (
@@ -65,7 +99,14 @@ export const TransactionsScreen: React.FC = () => {
             </Text>
           </View>
           <Text variant="titleMedium" style={styles.merchantText}>
-            {item.merchantName || (item.type === 'expense' ? (language === 'vi' ? 'Chi tiêu' : 'Expense') : (language === 'vi' ? 'Thu nhập' : 'Income'))}
+            {item.merchantName ||
+              (item.type === 'expense'
+                ? language === 'vi'
+                  ? 'Chi tiêu'
+                  : 'Expense'
+                : language === 'vi'
+                ? 'Thu nhập'
+                : 'Income')}
           </Text>
           <Text variant="bodySmall" style={styles.dateText}>
             {item.transactionDate} {item.note ? `• ${item.note}` : ''}
@@ -91,19 +132,39 @@ export const TransactionsScreen: React.FC = () => {
       <View style={styles.searchRow}>
         <Searchbar
           placeholder={t.transactions.searchPlaceholder}
-          onChangeText={setSearchQuery}
-          value={searchQuery}
+          onChangeText={(val) => dispatch(setSearchKeyword(val))}
+          value={searchKeyword}
           style={styles.searchbar}
         />
         <Button
-          mode="contained-tonal"
-          icon={({ size, color }) => <Filter size={size} color={color} />}
+          mode={hasActiveFilter ? 'contained' : 'contained-tonal'}
+          icon={renderFilterIcon}
           onPress={() => navigation.navigate('SearchFilter')}
           style={styles.filterBtn}
         >
           {t.common.filter}
         </Button>
       </View>
+
+      {hasActiveFilter ? (
+        <View style={styles.activeFilterRow}>
+          {filterType !== 'all' ? (
+            <Chip compact style={styles.activeChip}>
+              {filterType === 'expense'
+                ? t.transactions.filterExpense
+                : t.transactions.filterIncome}
+            </Chip>
+          ) : null}
+          {filterCategory ? (
+            <Chip compact style={styles.activeChip}>
+              {getCategoryName(filterCategory)}
+            </Chip>
+          ) : null}
+          <Button mode="text" compact icon={renderClearIcon} onPress={clearFilters}>
+            {t.common.reset}
+          </Button>
+        </View>
+      ) : null}
 
       {filteredTransactions.length === 0 ? (
         <View style={styles.emptyState}>
@@ -112,7 +173,9 @@ export const TransactionsScreen: React.FC = () => {
             {t.common.empty}
           </Text>
           <Text variant="bodySmall" style={styles.emptySubtext}>
-            {language === 'vi' ? 'Chưa có giao dịch nào phù hợp.' : 'No matching transactions found.'}
+            {language === 'vi'
+              ? 'Chưa có giao dịch nào phù hợp.'
+              : 'No matching transactions found.'}
           </Text>
         </View>
       ) : (
@@ -124,7 +187,6 @@ export const TransactionsScreen: React.FC = () => {
         />
       )}
 
-      {/* FAB: Navigate to AddTransactionScreen */}
       <FAB
         icon={renderPlusIcon}
         style={styles.fab}
@@ -132,14 +194,11 @@ export const TransactionsScreen: React.FC = () => {
         onPress={() => navigation.navigate('AddTransaction')}
       />
 
-      {/* Delete confirmation dialog */}
       <Portal>
         <Dialog visible={Boolean(deleteTargetId)} onDismiss={() => setDeleteTargetId(null)}>
           <Dialog.Title>{t.transactions.deleteConfirmTitle}</Dialog.Title>
           <Dialog.Content>
-            <Text variant="bodyMedium">
-              {t.transactions.deleteConfirmMsg}
-            </Text>
+            <Text variant="bodyMedium">{t.transactions.deleteConfirmMsg}</Text>
           </Dialog.Content>
           <Dialog.Actions>
             <Button onPress={() => setDeleteTargetId(null)}>{t.common.cancel}</Button>
@@ -172,6 +231,17 @@ const styles = StyleSheet.create({
   filterBtn: {
     borderRadius: borderRadius.md,
     justifyContent: 'center',
+  },
+  activeFilterRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    paddingHorizontal: spacing.md,
+    paddingBottom: spacing.xs,
+    gap: spacing.xs,
+  },
+  activeChip: {
+    backgroundColor: colors.primaryContainer,
   },
   listContent: {
     paddingHorizontal: spacing.md,

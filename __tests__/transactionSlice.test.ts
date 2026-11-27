@@ -12,7 +12,8 @@ describe('Transaction Slice & Repository (Phase 2)', () => {
   let localRepo: LocalTransactionRepository;
 
   beforeEach(() => {
-    localRepo = new LocalTransactionRepository();
+    localRepo = new LocalTransactionRepository(`@test/tx_${Date.now()}_${Math.random()}`);
+    localRepo.clear();
     setTransactionRepository(localRepo);
   });
 

@@ -1,7 +1,6 @@
 import { generateRealNotifications } from '../src/domain/services/notificationGenerator';
 import { Budget } from '../src/domain/entities/budget';
 import { Transaction } from '../src/domain/entities/transaction';
-import { MonthlyIncome } from '../src/domain/entities/income';
 
 describe('NotificationGenerator (Real Financial Alerts)', () => {
   const dummyBudgets: Budget[] = [

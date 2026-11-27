@@ -3,6 +3,9 @@ import {
   filterTransactionsByMonth,
   calculateTotalExpenses,
   calculateCategoryExpenses,
+  computeCashFlowForecast,
+  analyzeSpendingPatterns,
+  getDaysInMonth,
 } from '../src/domain/services/financialMath.service';
 import { Transaction } from '../src/domain/entities/transaction';
 import { MonthlyIncome } from '../src/domain/entities/income';
@@ -124,5 +127,93 @@ describe('Financial Math Service (Phase 2)', () => {
     expect(summary.estimatedCashFlow).toBe(0);
     expect(summary.savingsRate).toBe(0);
     expect(summary.transactionCount).toBe(0);
+  });
+
+  it('computes cash-flow forecast, burn rate, projected month-end spend, and safe daily allowance', () => {
+    expect(getDaysInMonth('2026-11')).toBe(30);
+    expect(getDaysInMonth('2024-02')).toBe(29); // leap year
+
+    const income: MonthlyIncome = {
+      id: '2026-11',
+      amount: 15000000,
+      createdAt: '2026-11-01T00:00:00Z',
+      updatedAt: '2026-11-01T00:00:00Z',
+    };
+
+    const summary = computeMonthlySummary('2026-11', income, sampleTransactions);
+    // Reference date: 2026-11-10 (10 days elapsed, 20 days remaining)
+    const refDate = new Date(2026, 10, 10);
+    const forecast = computeCashFlowForecast('2026-11', summary, refDate);
+
+    expect(forecast.daysInMonth).toBe(30);
+    expect(forecast.elapsedDays).toBe(10);
+    expect(forecast.remainingDays).toBe(20);
+    // 200,000 / 10 = 20,000 VND/day
+    expect(forecast.dailyBurnRate).toBe(20000);
+    // 200,000 + 20,000 * 20 = 600,000 VND
+    expect(forecast.projectedMonthEndExpense).toBe(600000);
+    expect(forecast.projectedMonthEndCashFlow).toBe(14400000);
+    // (15,000,000 - 200,000) / 20 = 740,000 VND/day
+    expect(forecast.safeToSpendPerDay).toBe(740000);
+  });
+
+  it('analyzes 50/30/20 Needs vs Wants, weekend share, and outlier anomalies', () => {
+    const txsWithSpikeAndWeekend: Transaction[] = [
+      {
+        id: 'tx_w1',
+        uid: 'user_1',
+        type: 'expense',
+        categoryId: 'cat_food',
+        merchantName: 'Cơm trưa văn phòng',
+        amount: 50000,
+        transactionDate: '2026-11-03', // Tuesday
+        source: 'manual',
+        createdAt: '2026-11-03T12:00:00Z',
+        updatedAt: '2026-11-03T12:00:00Z',
+      },
+      {
+        id: 'tx_w2',
+        uid: 'user_1',
+        type: 'expense',
+        categoryId: 'cat_food',
+        merchantName: 'Bún bò Huế',
+        amount: 60000,
+        transactionDate: '2026-11-04', // Wednesday
+        source: 'manual',
+        createdAt: '2026-11-04T12:00:00Z',
+        updatedAt: '2026-11-04T12:00:00Z',
+      },
+      {
+        id: 'tx_spike_weekend',
+        uid: 'user_1',
+        type: 'expense',
+        categoryId: 'cat_shopping',
+        merchantName: 'Gia Dụng & Phụ Kiện',
+        amount: 890000,
+        transactionDate: '2026-11-08', // Sunday
+        source: 'receipt',
+        createdAt: '2026-11-08T15:00:00Z',
+        updatedAt: '2026-11-08T15:00:00Z',
+      },
+    ];
+
+    const income: MonthlyIncome = {
+      id: '2026-11',
+      amount: 10000000,
+      createdAt: '2026-11-01T00:00:00Z',
+      updatedAt: '2026-11-01T00:00:00Z',
+    };
+
+    const summary = computeMonthlySummary('2026-11', income, txsWithSpikeAndWeekend);
+    const patterns = analyzeSpendingPatterns('2026-11', summary, txsWithSpikeAndWeekend);
+
+    expect(patterns.needsExpense).toBe(110000);
+    expect(patterns.wantsExpense).toBe(890000);
+    expect(patterns.weekendExpense).toBe(890000);
+    expect(patterns.weekdayExpense).toBe(110000);
+    expect(patterns.isWeekendHeavy).toBe(true);
+    expect(patterns.anomalies).toHaveLength(1);
+    expect(patterns.anomalies[0].merchantName).toBe('Gia Dụng & Phụ Kiện');
+    expect(patterns.anomalies[0].amount).toBe(890000);
   });
 });

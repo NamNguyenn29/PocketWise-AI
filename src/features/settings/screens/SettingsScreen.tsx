@@ -1,17 +1,46 @@
 import React, { useState } from 'react';
 import { StyleSheet, View, ScrollView } from 'react-native';
-import { Card, Text, Button, Switch, Divider, Portal, Dialog, SegmentedButtons } from 'react-native-paper';
-import { ShieldCheck, CloudUpload, Trash2, Download, RefreshCw, Globe, Sparkles } from 'lucide-react-native';
+import {
+  Card,
+  Text,
+  Button,
+  Switch,
+  Divider,
+  Portal,
+  Dialog,
+  SegmentedButtons,
+  TextInput,
+  Chip,
+} from 'react-native-paper';
+import {
+  ShieldCheck,
+  CloudUpload,
+  Trash2,
+  RefreshCw,
+  Globe,
+  Sparkles,
+  Cpu,
+  User,
+  PiggyBank,
+  ReceiptText,
+  Bell,
+  HelpCircle,
+  Info,
+} from 'lucide-react-native';
+import { useNavigation } from '@react-navigation/native';
 import { useAppDispatch, useAppSelector } from '../../../app/store';
 import { signOutUser } from '../../auth/authSlice';
 import { triggerSync } from '../../sync/syncSlice';
-import { setLanguage } from '../settingsSlice';
+import { setLanguage, setReceiptBackupEnabled } from '../settingsSlice';
+import {
+  enableQwenOnDeviceModel,
+  setReceiptExtractor,
+} from '../../../data/repositories/receipt.factory';
+import { QwenLlamaExtractor } from '../../../ai/extraction/qwenLlamaExtractor';
+import { QwenChatService } from '../../../ai/assistant/qwenChatService';
 import { colors, spacing, borderRadius } from '../../../theme/tokens';
 import { useI18n } from '../../../i18n/useI18n';
 import { Language } from '../../../i18n/translations';
-
-import { useNavigation } from '@react-navigation/native';
-import { User, PiggyBank, ReceiptText, Bell, HelpCircle, Info } from 'lucide-react-native';
 
 const renderCloudIcon = (props: { size: number }) => (
   <CloudUpload size={props.size} color={colors.primary} />
@@ -25,12 +54,40 @@ const renderGlobeIcon = (props: { size: number }) => (
   <Globe size={props.size} color={colors.primary} />
 );
 
-const renderRefreshIcon = ({ size, color }: { size: number; color: string }) => (
-  <RefreshCw size={size} color={color} />
+const renderCpuIcon = (props: { size: number }) => (
+  <Cpu size={props.size} color={colors.primary} />
 );
 
-const renderDownloadIcon = ({ size, color }: { size: number; color: string }) => (
-  <Download size={size} color={color} />
+const renderSparklesIcon = ({ size }: { size: number }) => (
+  <Sparkles size={size} color={colors.primary} />
+);
+
+const renderUserIcon = ({ size, color }: { size: number; color: string }) => (
+  <User size={size} color={color} />
+);
+
+const renderBudgetIcon = ({ size, color }: { size: number; color: string }) => (
+  <PiggyBank size={size} color={color} />
+);
+
+const renderReceiptIcon = ({ size, color }: { size: number; color: string }) => (
+  <ReceiptText size={size} color={color} />
+);
+
+const renderBellIcon = ({ size, color }: { size: number; color: string }) => (
+  <Bell size={size} color={color} />
+);
+
+const renderHelpIcon = ({ size, color }: { size: number; color: string }) => (
+  <HelpCircle size={size} color={color} />
+);
+
+const renderInfoIcon = ({ size, color }: { size: number; color: string }) => (
+  <Info size={size} color={color} />
+);
+
+const renderRefreshIcon = ({ size, color }: { size: number; color: string }) => (
+  <RefreshCw size={size} color={color} />
 );
 
 const renderTrashIcon = ({ size, color }: { size: number; color: string }) => (
@@ -42,11 +99,54 @@ export const SettingsScreen: React.FC = () => {
   const navigation = useNavigation<any>();
   const auth = useAppSelector((state) => state.auth);
   const sync = useAppSelector((state) => state.sync);
+  const receiptBackupEnabled = useAppSelector((state) => state.settings.receiptBackupEnabled);
   const { t, language } = useI18n();
 
-  const [receiptBackupEnabled, setReceiptBackupEnabled] = useState(false);
   const [isDeleteModalVisible, setIsDeleteModalVisible] = useState(false);
-  const [exportNotice, setExportNotice] = useState<string | null>(null);
+
+  const [ggufModelPath, setGgufModelPath] = useState(
+    QwenChatService.getActiveModelPath() ||
+      '/data/local/tmp/qwen2.5-0.5b-instruct-q4_k_m.gguf'
+  );
+  const [isLoadingModel, setIsLoadingModel] = useState(false);
+  const [isGgufActive, setIsGgufActive] = useState(QwenChatService.isLocalEngineReady());
+  const [modelNotice, setModelNotice] = useState<string | null>(null);
+
+  const handleLoadGgufModel = async () => {
+    const cleanPath = ggufModelPath.trim();
+    if (!cleanPath) {
+      setModelNotice('Vui lòng nhập đường dẫn file .gguf hợp lệ.');
+      return;
+    }
+    setIsLoadingModel(true);
+    setModelNotice(null);
+    try {
+      const extractor = enableQwenOnDeviceModel(cleanPath);
+      const [extractorReady, chatReady] = await Promise.all([
+        extractor.initModel(),
+        QwenChatService.initLocalQwen(cleanPath),
+      ]);
+      const ready = extractorReady || chatReady;
+      setIsGgufActive(ready);
+      setModelNotice(
+        ready
+          ? '✓ Đã nạp thành công trọng số Qwen 2.5 GGUF vào RAM thiết bị (llama.rn)!'
+          : 'Không tìm thấy file GGUF tại đường dẫn trên. Hệ thống đang sử dụng On-Device Semantic Engine.'
+      );
+    } catch {
+      setIsGgufActive(false);
+      setModelNotice('Không thể khởi tạo file GGUF. Đang duy trì On-Device Semantic Engine.');
+    } finally {
+      setIsLoadingModel(false);
+    }
+  };
+
+  const handleReleaseGgufModel = async () => {
+    await QwenChatService.releaseLocalQwen();
+    setReceiptExtractor(new QwenLlamaExtractor());
+    setIsGgufActive(false);
+    setModelNotice('Đã giải phóng trọng số GGUF khỏi bộ nhớ RAM.');
+  };
 
   const handleManualSync = () => {
     if (auth.uid) {
@@ -58,14 +158,6 @@ export const SettingsScreen: React.FC = () => {
     dispatch(setLanguage(val as Language));
   };
 
-  const handleExportData = () => {
-    setExportNotice(
-      language === 'vi'
-        ? 'Dữ liệu tài chính đã được chuẩn bị sẵn sàng ở định dạng JSON cục bộ.'
-        : 'Financial data prepared successfully in local JSON format.'
-    );
-  };
-
   const handleDeleteAccount = async () => {
     setIsDeleteModalVisible(false);
     await dispatch(signOutUser());
@@ -73,7 +165,6 @@ export const SettingsScreen: React.FC = () => {
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      {/* Account Info */}
       <Card style={styles.card} mode="elevated">
         <Card.Title title={t.settings.accountSection} />
         <Card.Content style={styles.cardContent}>
@@ -82,7 +173,9 @@ export const SettingsScreen: React.FC = () => {
             {auth.email || (language === 'vi' ? 'Chưa đăng nhập' : 'Not signed in')}
           </Text>
           <Text variant="bodyMedium">
-            <Text style={styles.boldLabel}>{language === 'vi' ? 'Tên hiển thị: ' : 'Display Name: '}</Text>
+            <Text style={styles.boldLabel}>
+              {language === 'vi' ? 'Tên hiển thị: ' : 'Display Name: '}
+            </Text>
             {auth.displayName || 'PocketWise User'}
           </Text>
           <Text variant="bodySmall" style={styles.uidText}>
@@ -90,55 +183,54 @@ export const SettingsScreen: React.FC = () => {
           </Text>
           <Button
             mode="contained-tonal"
-            icon={({ size, color }) => <User size={size} color={color} />}
+            icon={renderUserIcon}
             onPress={() => navigation.navigate('Profile')}
-            style={{ marginTop: spacing.sm, borderRadius: borderRadius.sm }}
+            style={styles.profileBtn}
           >
             {t.settings.profileButton}
           </Button>
         </Card.Content>
       </Card>
 
-      {/* Feature Navigation Hub */}
       <Card style={styles.card} mode="outlined">
         <Card.Title title={language === 'vi' ? 'Tiện ích & Quản lý' : 'Management & Tools'} />
-        <Card.Content style={{ gap: spacing.xs }}>
+        <Card.Content style={styles.cardContent}>
           <Button
             mode="text"
-            icon={({ size, color }) => <PiggyBank size={size} color={color} />}
-            contentStyle={{ justifyContent: 'flex-start' }}
+            icon={renderBudgetIcon}
+            contentStyle={styles.navBtnContent}
             onPress={() => navigation.navigate('Budget')}
           >
             {t.settings.budgetButton}
           </Button>
           <Button
             mode="text"
-            icon={({ size, color }) => <ReceiptText size={size} color={color} />}
-            contentStyle={{ justifyContent: 'flex-start' }}
+            icon={renderReceiptIcon}
+            contentStyle={styles.navBtnContent}
             onPress={() => navigation.navigate('ReceiptHistory')}
           >
             {t.settings.receiptHistoryButton}
           </Button>
           <Button
             mode="text"
-            icon={({ size, color }) => <Bell size={size} color={color} />}
-            contentStyle={{ justifyContent: 'flex-start' }}
+            icon={renderBellIcon}
+            contentStyle={styles.navBtnContent}
             onPress={() => navigation.navigate('Notifications')}
           >
             {t.settings.notificationsButton}
           </Button>
           <Button
             mode="text"
-            icon={({ size, color }) => <HelpCircle size={size} color={color} />}
-            contentStyle={{ justifyContent: 'flex-start' }}
+            icon={renderHelpIcon}
+            contentStyle={styles.navBtnContent}
             onPress={() => navigation.navigate('HelpSupport')}
           >
             {t.settings.helpButton}
           </Button>
           <Button
             mode="text"
-            icon={({ size, color }) => <Info size={size} color={color} />}
-            contentStyle={{ justifyContent: 'flex-start' }}
+            icon={renderInfoIcon}
+            contentStyle={styles.navBtnContent}
             onPress={() => navigation.navigate('About')}
           >
             {t.settings.aboutButton}
@@ -146,11 +238,79 @@ export const SettingsScreen: React.FC = () => {
         </Card.Content>
       </Card>
 
-      {/* Language Switcher */}
+      <Card style={styles.card} mode="outlined">
+        <Card.Title
+          title={
+            language === 'vi' ? 'Mô hình AI On-Device (Qwen 2.5)' : 'On-Device AI Model (Qwen 2.5)'
+          }
+          subtitle={
+            language === 'vi'
+              ? 'Bóc tách hóa đơn & Trợ lý tài chính cục bộ'
+              : 'Local SLM inference via llama.rn'
+          }
+          left={renderCpuIcon}
+        />
+        <Card.Content style={styles.modelContent}>
+          <View style={styles.syncStatusRow}>
+            <Text variant="bodySmall" style={styles.subtext}>
+              {language === 'vi' ? 'Trạng thái Engine:' : 'Engine Status:'}
+            </Text>
+            <Chip
+              compact
+              icon={renderSparklesIcon}
+              style={isGgufActive ? styles.activeEngineChip : styles.defaultEngineChip}
+            >
+              {isGgufActive ? 'Native GGUF (llama.rn)' : 'On-Device Semantic AI'}
+            </Chip>
+          </View>
+
+          <TextInput
+            label={language === 'vi' ? 'Đường dẫn file trọng số (.gguf)' : 'Local GGUF Model Path'}
+            value={ggufModelPath}
+            onChangeText={setGgufModelPath}
+            mode="outlined"
+            dense
+            placeholder="/data/local/tmp/qwen2.5-0.5b-instruct-q4_k_m.gguf"
+            style={styles.modelInput}
+          />
+
+          <View style={styles.syncStatusRow}>
+            <Button
+              mode="contained-tonal"
+              onPress={handleLoadGgufModel}
+              loading={isLoadingModel}
+              disabled={isLoadingModel}
+              style={styles.loadModelBtn}
+            >
+              {language === 'vi' ? 'Nạp Model GGUF' : 'Load GGUF Model'}
+            </Button>
+            {isGgufActive && (
+              <Button
+                mode="outlined"
+                textColor={colors.error}
+                onPress={handleReleaseGgufModel}
+                style={styles.unloadModelBtn}
+              >
+                {language === 'vi' ? 'Giải phóng RAM' : 'Unload'}
+              </Button>
+            )}
+          </View>
+
+          {modelNotice ? (
+            <Text
+              variant="bodySmall"
+              style={isGgufActive ? styles.modelActiveNotice : styles.subtext}
+            >
+              {modelNotice}
+            </Text>
+          ) : null}
+        </Card.Content>
+      </Card>
+
       <Card style={styles.card} mode="outlined">
         <Card.Title title={t.settings.languageSection} left={renderGlobeIcon} />
         <Card.Content style={styles.cardContent}>
-          <Text variant="bodyMedium" style={{ marginBottom: spacing.sm, color: colors.onSurfaceVariant }}>
+          <Text variant="bodyMedium" style={styles.languageLabel}>
             {t.settings.languageSelect}:
           </Text>
           <SegmentedButtons
@@ -159,37 +319,40 @@ export const SettingsScreen: React.FC = () => {
             buttons={[
               {
                 value: 'vi',
-                label: '🇻🇳 Tiếng Việt',
-                style: language === 'vi' ? { backgroundColor: colors.primaryContainer } : undefined,
+                label: 'Tiếng Việt (VI)',
+                style: language === 'vi' ? styles.selectedLangSegment : undefined,
               },
               {
                 value: 'en',
-                label: '🇬🇧 English',
-                style: language === 'en' ? { backgroundColor: colors.primaryContainer } : undefined,
+                label: 'English (EN)',
+                style: language === 'en' ? styles.selectedLangSegment : undefined,
               },
             ]}
           />
         </Card.Content>
       </Card>
 
-      {/* Cloud Sync & Storage */}
       <Card style={styles.card} mode="outlined">
         <Card.Title title={t.settings.cloudSection} left={renderCloudIcon} />
         <Card.Content style={styles.cardContent}>
           <View style={styles.switchRow}>
             <View style={styles.switchTextContainer}>
               <Text variant="titleSmall">
-                {language === 'vi' ? 'Sao lưu ảnh hóa đơn lên Storage' : 'Backup receipt images to Storage'}
+                {language === 'vi'
+                  ? 'Cho phép sao lưu ảnh hóa đơn'
+                  : 'Allow receipt image backup'}
               </Text>
               <Text variant="bodySmall" style={styles.subtext}>
                 {language === 'vi'
-                  ? 'Tùy chọn tải ảnh gốc lên Firebase Storage để khôi phục khi đổi máy.'
-                  : 'Optional backup of raw images to Firebase Storage for cross-device recovery.'}
+                  ? 'Tùy chọn cho phép sao lưu hóa đơn theo tài khoản đã xác thực.'
+                  : 'Opt-in preference for authenticated receipt backup.'}
               </Text>
             </View>
             <Switch
               value={receiptBackupEnabled}
-              onValueChange={setReceiptBackupEnabled}
+              onValueChange={(val) => {
+                dispatch(setReceiptBackupEnabled(val));
+              }}
               color={colors.primary}
             />
           </View>
@@ -206,11 +369,18 @@ export const SettingsScreen: React.FC = () => {
               </Text>
               <Text variant="bodySmall" style={styles.subtext}>
                 {sync.lastSyncedAt
-                  ? `${language === 'vi' ? 'Lần đồng bộ gần nhất: ' : 'Last synced: '}${new Date(sync.lastSyncedAt).toLocaleTimeString()}`
+                  ? `${language === 'vi' ? 'Lần đồng bộ gần nhất: ' : 'Last synced: '}${new Date(
+                      sync.lastSyncedAt
+                    ).toLocaleTimeString()}`
                   : language === 'vi'
                   ? 'Chưa đồng bộ'
                   : 'Not synced'}
               </Text>
+              {sync.error ? (
+                <Text variant="bodySmall" style={styles.syncErrorText}>
+                  {sync.error}
+                </Text>
+              ) : null}
             </View>
             <Button
               mode="contained-tonal"
@@ -224,47 +394,37 @@ export const SettingsScreen: React.FC = () => {
         </Card.Content>
       </Card>
 
-      {/* Privacy Commitment */}
       <Card style={styles.card} mode="outlined">
-        <Card.Title title={language === 'vi' ? 'Cam kết bảo mật & Quyền riêng tư' : 'Security & Privacy'} left={renderShieldIcon} />
+        <Card.Title
+          title={language === 'vi' ? 'Cam kết bảo mật & Quyền riêng tư' : 'Security & Privacy'}
+          left={renderShieldIcon}
+        />
         <Card.Content style={styles.cardContent}>
           <Text variant="bodyMedium" style={styles.privacyText}>
-            • {language === 'vi'
+            •{' '}
+            {language === 'vi'
               ? 'Dữ liệu tài chính và hóa đơn của bạn được xử lý trực tiếp trên thiết bị (Local-first & On-device OCR).'
               : 'Financial records and receipts are processed directly on-device (Local-first & On-device OCR).'}
           </Text>
           <Text variant="bodyMedium" style={styles.privacyText}>
-            • {language === 'vi'
+            •{' '}
+            {language === 'vi'
               ? 'Tuyệt đối không gửi ảnh hóa đơn hay lịch sử chi tiêu cho bên thứ ba hoặc dịch vụ AI đám mây trái phép.'
               : 'Never send receipt photos or financial history to unauthorized 3rd-party services.'}
           </Text>
           <Text variant="bodyMedium" style={styles.privacyText}>
-            • {language === 'vi'
-              ? `Phân vùng dữ liệu đám mây độc lập tuyệt đối theo tài khoản người dùng (/users/${auth.uid || '{uid}'}).`
+            •{' '}
+            {language === 'vi'
+              ? `Phân vùng dữ liệu đám mây độc lập tuyệt đối theo tài khoản người dùng (/users/${
+                  auth.uid || '{uid}'
+                }).`
               : `Strict user data isolation under /users/${auth.uid || '{uid}'}.`}
           </Text>
         </Card.Content>
       </Card>
 
-      {/* Data Export & Actions */}
       <Card style={styles.card} mode="outlined">
-        <Card.Title title={t.settings.exportSection} />
         <Card.Content style={styles.actionCol}>
-          <Button
-            mode="outlined"
-            icon={renderDownloadIcon}
-            onPress={handleExportData}
-            style={styles.actionButton}
-          >
-            {t.settings.exportJson}
-          </Button>
-
-          {exportNotice ? (
-            <Text variant="bodySmall" style={styles.exportSuccess}>
-              ✓ {exportNotice}
-            </Text>
-          ) : null}
-
           <Button
             mode="outlined"
             textColor={colors.error}
@@ -277,17 +437,11 @@ export const SettingsScreen: React.FC = () => {
         </Card.Content>
       </Card>
 
-      {/* Sign Out Dialog */}
       <Portal>
-        <Dialog
-          visible={isDeleteModalVisible}
-          onDismiss={() => setIsDeleteModalVisible(false)}
-        >
+        <Dialog visible={isDeleteModalVisible} onDismiss={() => setIsDeleteModalVisible(false)}>
           <Dialog.Title>{t.settings.logout}</Dialog.Title>
           <Dialog.Content>
-            <Text variant="bodyMedium">
-              {t.settings.logoutConfirm}
-            </Text>
+            <Text variant="bodyMedium">{t.settings.logoutConfirm}</Text>
           </Dialog.Content>
           <Dialog.Actions>
             <Button onPress={() => setIsDeleteModalVisible(false)}>{t.common.cancel}</Button>
@@ -319,6 +473,9 @@ const styles = StyleSheet.create({
   cardContent: {
     gap: spacing.xs,
   },
+  modelContent: {
+    gap: spacing.sm,
+  },
   boldLabel: {
     fontWeight: '600',
     color: colors.onSurface,
@@ -326,6 +483,39 @@ const styles = StyleSheet.create({
   uidText: {
     color: colors.onSurfaceVariant,
     marginTop: spacing.xs,
+  },
+  profileBtn: {
+    marginTop: spacing.sm,
+    borderRadius: borderRadius.sm,
+  },
+  navBtnContent: {
+    justifyContent: 'flex-start',
+  },
+  activeEngineChip: {
+    backgroundColor: colors.primaryContainer,
+  },
+  defaultEngineChip: {
+    backgroundColor: colors.surfaceVariant,
+  },
+  modelInput: {
+    backgroundColor: colors.surface,
+    fontSize: 12,
+  },
+  loadModelBtn: {
+    flex: 1,
+  },
+  unloadModelBtn: {
+    marginLeft: spacing.xs,
+  },
+  modelActiveNotice: {
+    color: colors.primary,
+  },
+  languageLabel: {
+    marginBottom: spacing.sm,
+    color: colors.onSurfaceVariant,
+  },
+  selectedLangSegment: {
+    backgroundColor: colors.primaryContainer,
   },
   switchRow: {
     flexDirection: 'row',
@@ -339,6 +529,10 @@ const styles = StyleSheet.create({
   },
   subtext: {
     color: colors.onSurfaceVariant,
+    marginTop: 2,
+  },
+  syncErrorText: {
+    color: colors.error,
     marginTop: 2,
   },
   divider: {
@@ -363,9 +557,5 @@ const styles = StyleSheet.create({
   },
   dangerButton: {
     borderColor: colors.error,
-  },
-  exportSuccess: {
-    color: colors.success,
-    fontWeight: '500',
   },
 });

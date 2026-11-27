@@ -4,6 +4,7 @@ import { AuthStackParamList } from './types';
 import { WelcomeScreen } from '../features/auth/screens/WelcomeScreen';
 import { SignInScreen } from '../features/auth/screens/SignInScreen';
 import { SignUpScreen } from '../features/auth/screens/SignUpScreen';
+import { ForgotPasswordScreen } from '../features/auth/screens/ForgotPasswordScreen';
 
 const Stack = createNativeStackNavigator<AuthStackParamList>();
 
@@ -20,6 +21,11 @@ export const AuthNavigator: React.FC = () => {
         name="SignUp"
         component={SignUpScreen}
         options={{ headerShown: true, title: 'Đăng ký' }}
+      />
+      <Stack.Screen
+        name="ForgotPassword"
+        component={ForgotPasswordScreen}
+        options={{ headerShown: true, title: 'Quên mật khẩu' }}
       />
     </Stack.Navigator>
   );

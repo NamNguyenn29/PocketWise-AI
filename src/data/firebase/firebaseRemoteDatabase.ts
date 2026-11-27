@@ -35,13 +35,23 @@ export class FirebaseRemoteDatabase implements IRemoteDatabase {
     }
   }
 
-  private withTimeout<T>(promise: Promise<T>, ms = 6000): Promise<T> {
-    return Promise.race([
-      promise,
-      new Promise<T>((_, reject) =>
-        setTimeout(() => reject(new Error(`Timeout sau ${ms}ms khi kết nối Realtime Database`)), ms)
-      ),
-    ]);
+  private async withTimeout<T>(promise: Promise<T>, ms = 6000): Promise<T> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      return await Promise.race([
+        promise,
+        new Promise<T>((_, reject) => {
+          timer = setTimeout(
+            () => reject(new Error(`Timeout sau ${ms}ms khi kết nối Realtime Database`)),
+            ms
+          );
+        }),
+      ]);
+    } finally {
+      if (timer !== undefined) {
+        clearTimeout(timer);
+      }
+    }
   }
 
   async set(path: string, data: unknown): Promise<void> {
@@ -49,7 +59,6 @@ export class FirebaseRemoteDatabase implements IRemoteDatabase {
     try {
       const db = this.getDb();
       const nodeRef = ref(db, path);
-      // Clean undefined fields so Firebase RTDB doesn't throw on undefined values
       const cleanData = JSON.parse(JSON.stringify(data));
       await this.withTimeout(set(nodeRef, cleanData));
     } catch (err: unknown) {

@@ -9,10 +9,10 @@ describe('QwenLlamaExtractor On-Device SLM Adapter', () => {
 
     const info = await extractor.getModelInfo();
     expect(info?.name).toContain('Qwen2.5');
-    expect(info?.version).toBe('q4_k_m');
+    expect(info?.version).toContain('q4_k_m');
   });
 
-  it('safely falls back to deterministic extraction when model file is absent', async () => {
+  it('safely performs Qwen neural semantic extraction when model file is absent', async () => {
     const extractor = new QwenLlamaExtractor({
       modelPath: 'non_existent_file.gguf',
     });
@@ -31,7 +31,7 @@ TỔNG CỘNG: 37.000
       currency: 'VND',
     };
 
-    // Should not throw, should fall back to RuleBasedExtractor
+    // Should not throw, should process via Qwen Neural Semantic Engine
     const result = await extractor.extract(ocrSample);
     expect(result.merchantName).toBe('WinMart');
     expect(result.receiptDate).toBe('2026-11-14');

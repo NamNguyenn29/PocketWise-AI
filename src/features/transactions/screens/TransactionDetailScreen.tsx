@@ -2,15 +2,24 @@ import React, { useState } from 'react';
 import { StyleSheet, View, ScrollView } from 'react-native';
 import { Card, Text, Button, Divider, Dialog, Portal } from 'react-native-paper';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { Trash2, Edit, Calendar, Tag, FileText, Store } from 'lucide-react-native';
 import { AppStackParamList } from '../../../navigation/types';
 import { useAppDispatch, useAppSelector } from '../../../app/store';
 import { removeTransaction } from '../transactionSlice';
+import { getCategoryDisplayName } from '../../../domain/constants/categories';
 import { useI18n } from '../../../i18n/useI18n';
 import { formatVND } from '../../../shared/utils/currency';
 import { colors, spacing, borderRadius } from '../../../theme/tokens';
-import { Trash2, Edit, Calendar, Tag, FileText, Store, ArrowLeft } from 'lucide-react-native';
 
 type Props = NativeStackScreenProps<AppStackParamList, 'TransactionDetail'>;
+
+const renderEditIcon = ({ size, color }: { size: number; color: string }) => (
+  <Edit size={size} color={color} />
+);
+
+const renderTrashIcon = ({ size, color }: { size: number; color: string }) => (
+  <Trash2 size={size} color={color} />
+);
 
 export const TransactionDetailScreen: React.FC<Props> = ({ route, navigation }) => {
   const { transactionId } = route.params;
@@ -21,13 +30,13 @@ export const TransactionDetailScreen: React.FC<Props> = ({ route, navigation }) 
 
   const [isDeleteModalVisible, setIsDeleteModalVisible] = useState(false);
 
-  const tx = transactions.find((item) => item.id === transactionId);
+  const tx = transactions.find((item) => item.id === transactionId && !item.deletedAt);
 
   if (!tx) {
     return (
       <View style={styles.notFoundContainer}>
         <Text variant="titleMedium">{t.common.empty}</Text>
-        <Button mode="contained" onPress={() => navigation.goBack()} style={{ marginTop: spacing.md }}>
+        <Button mode="contained" onPress={() => navigation.goBack()} style={styles.backBtn}>
           {t.common.back}
         </Button>
       </View>
@@ -43,18 +52,24 @@ export const TransactionDetailScreen: React.FC<Props> = ({ route, navigation }) 
   };
 
   const isExpense = tx.type === 'expense';
+  const linkedReceiptId = tx.receiptId;
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      {/* Amount Hero Card */}
       <Card style={styles.heroCard} mode="elevated">
         <Card.Content style={styles.heroContent}>
           <Text variant="labelLarge" style={styles.heroType}>
-            {isExpense ? (language === 'vi' ? 'Khoản Chi Tiêu' : 'Expense') : (language === 'vi' ? 'Khoản Thu Nhập' : 'Income')}
+            {isExpense
+              ? language === 'vi'
+                ? 'Khoản Chi Tiêu'
+                : 'Expense'
+              : language === 'vi'
+              ? 'Khoản Thu Nhập'
+              : 'Income'}
           </Text>
           <Text
             variant="displaySmall"
-            style={[styles.heroAmount, { color: isExpense ? colors.error : colors.primary }]}
+            style={[styles.heroAmount, isExpense ? styles.expenseColor : styles.incomeColor]}
           >
             {isExpense ? '-' : '+'}
             {formatVND(tx.amount)}
@@ -65,7 +80,6 @@ export const TransactionDetailScreen: React.FC<Props> = ({ route, navigation }) 
         </Card.Content>
       </Card>
 
-      {/* Details List */}
       <Card style={styles.card} mode="outlined">
         <Card.Title title={t.transactions.detailTitle} />
         <Card.Content style={styles.detailsList}>
@@ -91,7 +105,7 @@ export const TransactionDetailScreen: React.FC<Props> = ({ route, navigation }) 
               </Text>
             </View>
             <Text variant="titleSmall" style={styles.itemValue}>
-              {tx.categoryId}
+              {getCategoryDisplayName(tx.categoryId, t.categories)}
             </Text>
           </View>
 
@@ -123,31 +137,30 @@ export const TransactionDetailScreen: React.FC<Props> = ({ route, navigation }) 
             </Text>
           </View>
 
-          {tx.receiptId && (
+          {linkedReceiptId ? (
             <>
               <Divider style={styles.divider} />
               <View style={styles.detailItem}>
                 <Text variant="bodySmall" style={styles.receiptLinkedText}>
-                  ✓ {t.transactions.receiptLinked}: {tx.receiptId}
+                  ✓ {t.transactions.receiptLinked}: {linkedReceiptId}
                 </Text>
                 <Button
                   mode="text"
                   compact
-                  onPress={() => navigation.navigate('ReceiptDetail', { receiptId: tx.receiptId! })}
+                  onPress={() => navigation.navigate('ReceiptDetail', { receiptId: linkedReceiptId })}
                 >
                   {t.common.details}
                 </Button>
               </View>
             </>
-          )}
+          ) : null}
         </Card.Content>
       </Card>
 
-      {/* Action Buttons */}
       <View style={styles.actionRow}>
         <Button
           mode="contained"
-          icon={({ size, color }) => <Edit size={size} color={color} />}
+          icon={renderEditIcon}
           onPress={() => navigation.navigate('EditTransaction', { transactionId: tx.id })}
           style={styles.editBtn}
         >
@@ -157,7 +170,7 @@ export const TransactionDetailScreen: React.FC<Props> = ({ route, navigation }) 
         <Button
           mode="outlined"
           textColor={colors.error}
-          icon={({ size, color }) => <Trash2 size={size} color={color} />}
+          icon={renderTrashIcon}
           onPress={() => setIsDeleteModalVisible(true)}
           style={styles.deleteBtn}
         >
@@ -165,7 +178,6 @@ export const TransactionDetailScreen: React.FC<Props> = ({ route, navigation }) 
         </Button>
       </View>
 
-      {/* Delete Confirmation Dialog */}
       <Portal>
         <Dialog visible={isDeleteModalVisible} onDismiss={() => setIsDeleteModalVisible(false)}>
           <Dialog.Title>{t.transactions.deleteConfirmTitle}</Dialog.Title>
@@ -199,6 +211,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     padding: spacing.lg,
   },
+  backBtn: {
+    marginTop: spacing.md,
+  },
   heroCard: {
     backgroundColor: colors.surface,
     borderRadius: borderRadius.md,
@@ -215,6 +230,12 @@ const styles = StyleSheet.create({
   },
   heroAmount: {
     fontWeight: '800',
+  },
+  expenseColor: {
+    color: colors.error,
+  },
+  incomeColor: {
+    color: colors.primary,
   },
   heroDate: {
     color: colors.onSurfaceVariant,

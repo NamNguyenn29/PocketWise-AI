@@ -1,13 +1,21 @@
 import React from 'react';
 import { StyleSheet, View, ScrollView } from 'react-native';
-import { Card, Text, Divider, Surface } from 'react-native-paper';
+import { Card, Text, Divider } from 'react-native-paper';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { HelpCircle, Mail } from 'lucide-react-native';
 import { AppStackParamList } from '../../../navigation/types';
 import { useI18n } from '../../../i18n/useI18n';
 import { colors, spacing, borderRadius } from '../../../theme/tokens';
-import { HelpCircle, Mail, MessageSquare } from 'lucide-react-native';
 
 type Props = NativeStackScreenProps<AppStackParamList, 'HelpSupport'>;
+
+const renderHelpIcon = ({ size }: { size: number }) => (
+  <HelpCircle size={size} color={colors.primary} />
+);
+
+const renderMailIcon = ({ size }: { size: number }) => (
+  <Mail size={size} color={colors.primary} />
+);
 
 export const HelpSupportScreen: React.FC<Props> = () => {
   const { t } = useI18n();
@@ -15,10 +23,7 @@ export const HelpSupportScreen: React.FC<Props> = () => {
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
       <Card style={styles.card} mode="elevated">
-        <Card.Title
-          title={t.help.faqTitle}
-          left={({ size }) => <HelpCircle size={size} color={colors.primary} />}
-        />
+        <Card.Title title={t.help.faqTitle} left={renderHelpIcon} />
         <Card.Content style={styles.faqList}>
           <View style={styles.faqItem}>
             <Text variant="titleSmall" style={styles.question}>
@@ -54,16 +59,13 @@ export const HelpSupportScreen: React.FC<Props> = () => {
       </Card>
 
       <Card style={styles.card} mode="outlined">
-        <Card.Title
-          title={t.help.contactTitle}
-          left={({ size }) => <Mail size={size} color={colors.primary} />}
-        />
+        <Card.Title title={t.help.contactTitle} left={renderMailIcon} />
         <Card.Content style={styles.contactContent}>
           <Text variant="bodyMedium" style={styles.contactText}>
-            📧 Email hỗ trợ: <Text style={styles.bold}>support@pocketwise.ai</Text>
+            Email hỗ trợ: <Text style={styles.bold}>support@pocketwise.ai</Text>
           </Text>
           <Text variant="bodyMedium" style={styles.contactText}>
-            🌐 GitHub Project: <Text style={styles.bold}>https://github.com/pocketwise/app</Text>
+            GitHub Project: <Text style={styles.bold}>https://github.com/pocketwise/app</Text>
           </Text>
           <Text variant="bodySmall" style={styles.subtext}>
             Phục vụ đồ án môn học Lập trình Di động Nâng cao (Advanced Mobile Programming).

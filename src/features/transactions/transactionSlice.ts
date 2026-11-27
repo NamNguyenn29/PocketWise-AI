@@ -5,6 +5,7 @@ import { getSyncQueue, getRemoteDatabase } from '../../data/repositories/sync.fa
 import { triggerSync } from '../sync/syncSlice';
 import { addRealNotification } from '../notifications/notificationSlice';
 import { formatVND } from '../../shared/utils/currency';
+import { normalizeCategoryId } from '../../domain/constants/categories';
 
 export type TransactionState = {
   items: Transaction[];
@@ -30,18 +31,32 @@ export const loadTransactions = createAsyncThunk(
     try {
       const repo = getTransactionRepository();
       let items = await repo.getTransactions(uid);
+      const localMap = new Map(items.map((t) => [t.id, t]));
 
-      // On load, reconcile with remote Realtime Database if accessible
+      // Reconcile with remote Realtime Database using Last-Write-Wins on updatedAt
       try {
         const remoteDb = getRemoteDatabase();
         const remoteMap = await remoteDb.get<Record<string, Transaction>>(`/users/${uid}/transactions`);
         if (remoteMap) {
+          let changed = false;
           for (const tx of Object.values(remoteMap)) {
             if (tx && tx.id) {
-              await repo.saveTransaction(tx);
+              const localTx = localMap.get(tx.id);
+              const remoteUpdated = tx.updatedAt || tx.createdAt || '';
+              const localUpdated = localTx?.updatedAt || localTx?.createdAt || '';
+              if (!localTx || remoteUpdated >= localUpdated) {
+                await repo.saveTransaction({
+                  ...tx,
+                  uid,
+                  categoryId: normalizeCategoryId(tx.categoryId),
+                });
+                changed = true;
+              }
             }
           }
-          items = await repo.getTransactions(uid);
+          if (changed) {
+            items = await repo.getTransactions(uid);
+          }
         }
       } catch {
         // Offline-first: keep local records
@@ -59,37 +74,42 @@ export const saveTransaction = createAsyncThunk(
   'transactions/save',
   async (transaction: Transaction, { dispatch, rejectWithValue }) => {
     try {
+      const normalizedTx: Transaction = {
+        ...transaction,
+        categoryId: normalizeCategoryId(transaction.categoryId),
+        updatedAt: new Date().toISOString(),
+      };
       const repo = getTransactionRepository();
-      await repo.saveTransaction(transaction);
+      await repo.saveTransaction(normalizedTx);
 
       // Enqueue to SyncQueue and trigger sync to Firebase RTDB
       try {
         const syncQueue = getSyncQueue();
         await syncQueue.enqueue({
-          uid: transaction.uid,
+          uid: normalizedTx.uid,
           entityType: 'transaction',
-          entityId: transaction.id,
+          entityId: normalizedTx.id,
           action: 'upsert',
-          payload: transaction,
+          payload: normalizedTx,
         });
-        dispatch(triggerSync(transaction.uid));
+        dispatch(triggerSync(normalizedTx.uid));
       } catch (syncErr) {
         console.warn('Sync enqueue failed (offline):', syncErr);
       }
 
       // Emit real notification for non-receipt transactions
-      if (transaction.source !== 'receipt') {
+      if (normalizedTx.source !== 'receipt') {
         try {
           dispatch(
             addRealNotification({
-              id: `notif_tx_${transaction.id}`,
-              uid: transaction.uid,
+              id: `notif_tx_${normalizedTx.id}`,
+              uid: normalizedTx.uid,
               type: 'transaction_added',
-              title: transaction.type === 'expense' ? 'Khoản chi tiêu mới' : 'Khoản thu nhập mới',
-              message: `Đã ghi nhận giao dịch "${transaction.merchantName || transaction.type}" trị giá ${formatVND(transaction.amount)}.`,
-              timestamp: transaction.createdAt || new Date().toISOString(),
+              title: normalizedTx.type === 'expense' ? 'Khoản chi tiêu mới' : 'Khoản thu nhập mới',
+              message: `Đã ghi nhận giao dịch "${normalizedTx.merchantName || normalizedTx.type}" trị giá ${formatVND(normalizedTx.amount)}.`,
+              timestamp: normalizedTx.createdAt || new Date().toISOString(),
               isRead: false,
-              relatedId: transaction.id,
+              relatedId: normalizedTx.id,
             })
           );
         } catch {
@@ -97,7 +117,7 @@ export const saveTransaction = createAsyncThunk(
         }
       }
 
-      return transaction;
+      return normalizedTx;
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Không lưu được giao dịch.';
       return rejectWithValue(message);
@@ -111,22 +131,34 @@ export const removeTransaction = createAsyncThunk(
     try {
       const repo = getTransactionRepository();
       await repo.deleteTransaction(uid, transactionId);
+      const allLocal = await repo.getTransactions(uid);
+      const tombstoneTx = allLocal.find((t) => t.id === transactionId);
 
-      // Enqueue deletion to SyncQueue and trigger sync to Firebase RTDB
+      // Sync soft-delete tombstone (deletedAt) so other devices learn about offline deletion
       try {
         const syncQueue = getSyncQueue();
-        await syncQueue.enqueue({
-          uid,
-          entityType: 'transaction',
-          entityId: transactionId,
-          action: 'delete',
-        });
+        if (tombstoneTx) {
+          await syncQueue.enqueue({
+            uid,
+            entityType: 'transaction',
+            entityId: transactionId,
+            action: 'upsert',
+            payload: tombstoneTx,
+          });
+        } else {
+          await syncQueue.enqueue({
+            uid,
+            entityType: 'transaction',
+            entityId: transactionId,
+            action: 'delete',
+          });
+        }
         dispatch(triggerSync(uid));
       } catch (syncErr) {
         console.warn('Sync enqueue failed (offline):', syncErr);
       }
 
-      return transactionId;
+      return { transactionId, deletedAt: tombstoneTx?.deletedAt || new Date().toISOString() };
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Không xóa được giao dịch.';
       return rejectWithValue(message);
@@ -142,6 +174,18 @@ export const transactionSlice = createSlice({
       state.items = [];
       state.isLoading = false;
       state.error = null;
+      state.searchKeyword = '';
+      state.filterType = 'all';
+      state.filterCategory = null;
+    },
+    upsertTransactionLocal: (state, action: PayloadAction<Transaction>) => {
+      const index = state.items.findIndex((t) => t.id === action.payload.id);
+      if (index >= 0) {
+        state.items[index] = action.payload;
+      } else {
+        state.items.unshift(action.payload);
+      }
+      state.items.sort((a, b) => b.transactionDate.localeCompare(a.transactionDate));
     },
     setSearchKeyword: (state, action: PayloadAction<string>) => {
       state.searchKeyword = action.payload;
@@ -154,7 +198,6 @@ export const transactionSlice = createSlice({
     },
   },
   extraReducers: (builder) => {
-    // load
     builder.addCase(loadTransactions.pending, (state) => {
       state.isLoading = true;
       state.error = null;
@@ -169,7 +212,6 @@ export const transactionSlice = createSlice({
       state.error = action.payload as string;
     });
 
-    // save
     builder.addCase(saveTransaction.fulfilled, (state, action: PayloadAction<Transaction>) => {
       const index = state.items.findIndex((t) => t.id === action.payload.id);
       if (index >= 0) {
@@ -180,17 +222,25 @@ export const transactionSlice = createSlice({
       state.items.sort((a, b) => b.transactionDate.localeCompare(a.transactionDate));
     });
 
-    // remove
-    builder.addCase(removeTransaction.fulfilled, (state, action: PayloadAction<string>) => {
-      const index = state.items.findIndex((t) => t.id === action.payload);
-      if (index >= 0) {
-        state.items[index].deletedAt = new Date().toISOString();
+    builder.addCase(
+      removeTransaction.fulfilled,
+      (state, action: PayloadAction<{ transactionId: string; deletedAt: string }>) => {
+        const index = state.items.findIndex((t) => t.id === action.payload.transactionId);
+        if (index >= 0) {
+          state.items[index].deletedAt = action.payload.deletedAt;
+          state.items[index].updatedAt = action.payload.deletedAt;
+        }
       }
-    });
+    );
   },
 });
 
-export const { clearTransactions, setSearchKeyword, setFilterType, setFilterCategory } =
-  transactionSlice.actions;
+export const {
+  clearTransactions,
+  upsertTransactionLocal,
+  setSearchKeyword,
+  setFilterType,
+  setFilterCategory,
+} = transactionSlice.actions;
 
 export default transactionSlice.reducer;

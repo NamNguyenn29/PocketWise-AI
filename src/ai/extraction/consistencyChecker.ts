@@ -17,20 +17,23 @@ export function checkReceiptConsistency(extraction: ValidatedReceiptExtraction):
 
   let totalMismatch = false;
 
-  // 2. If total and items are both available
-  if (extraction.total !== null && extraction.items.length > 0) {
-    // If there is discount
-    const expectedTotal = extraction.discount
-      ? itemSum - extraction.discount
-      : itemSum;
+  // 2. If total and items are both available, check against itemSum - discount + tax
+  if (extraction.total !== null && extraction.items.length > 0 && itemSum > 0) {
+    const discount = extraction.discount || 0;
+    const tax = extraction.tax || 0;
+    const expectedTotal = Math.max(0, itemSum - discount + tax);
 
     if (Math.abs(extraction.total - expectedTotal) > 0) {
       totalMismatch = true;
-      const detailStr = extraction.discount
-        ? `tổng các món (${itemSum.toLocaleString()} ₫) trừ chiết khấu (${extraction.discount.toLocaleString()} ₫)`
-        : `tổng các món hàng (${itemSum.toLocaleString()} ₫)`;
+      const parts: string[] = [`tổng các món hàng (${itemSum.toLocaleString('vi-VN')} ₫)`];
+      if (discount > 0) {
+        parts.push(`trừ chiết khấu (${discount.toLocaleString('vi-VN')} ₫)`);
+      }
+      if (tax > 0) {
+        parts.push(`cộng thuế (${tax.toLocaleString('vi-VN')} ₫)`);
+      }
       warnings.push(
-        `Tổng tiền (${extraction.total.toLocaleString()} ₫) không khớp với ${detailStr}. Vui lòng kiểm tra lại.`
+        `Tổng tiền (${extraction.total.toLocaleString('vi-VN')} ₫) chưa khớp với ${parts.join(' ')}. Vui lòng kiểm tra lại.`
       );
     }
   }

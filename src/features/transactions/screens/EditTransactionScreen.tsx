@@ -2,26 +2,24 @@ import React, { useState } from 'react';
 import { StyleSheet, View, ScrollView } from 'react-native';
 import { Card, Text, Button, TextInput, SegmentedButtons, Chip } from 'react-native-paper';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { Check } from 'lucide-react-native';
 import { AppStackParamList } from '../../../navigation/types';
 import { useAppDispatch, useAppSelector } from '../../../app/store';
-import { saveTransaction, removeTransaction } from '../transactionSlice';
+import { saveTransaction } from '../transactionSlice';
 import { Transaction } from '../../../domain/entities/transaction';
+import {
+  DEFAULT_CATEGORIES,
+  getCategoryDisplayName,
+  normalizeCategoryId,
+} from '../../../domain/constants/categories';
 import { useI18n } from '../../../i18n/useI18n';
 import { colors, spacing, borderRadius } from '../../../theme/tokens';
-import { Check } from 'lucide-react-native';
 
 type Props = NativeStackScreenProps<AppStackParamList, 'EditTransaction'>;
 
-const CATEGORIES = [
-  { id: 'cat_food', labelKey: 'cat_food' },
-  { id: 'cat_transport', labelKey: 'cat_transport' },
-  { id: 'cat_shopping', labelKey: 'cat_shopping' },
-  { id: 'cat_housing', labelKey: 'cat_housing' },
-  { id: 'cat_health', labelKey: 'cat_health' },
-  { id: 'cat_entertainment', labelKey: 'cat_entertainment' },
-  { id: 'cat_education', labelKey: 'cat_education' },
-  { id: 'cat_other', labelKey: 'cat_other' },
-];
+const renderCheckIcon = ({ size, color }: { size: number; color: string }) => (
+  <Check size={size} color={color} />
+);
 
 export const EditTransactionScreen: React.FC<Props> = ({ route, navigation }) => {
   const { transactionId } = route.params;
@@ -35,10 +33,25 @@ export const EditTransactionScreen: React.FC<Props> = ({ route, navigation }) =>
   const [type, setType] = useState<'expense' | 'income'>(existingTx?.type || 'expense');
   const [amount, setAmount] = useState(existingTx ? String(existingTx.amount) : '');
   const [merchantName, setMerchantName] = useState(existingTx?.merchantName || '');
-  const [date, setDate] = useState(existingTx?.transactionDate || new Date().toISOString().substring(0, 10));
-  const [categoryId, setCategoryId] = useState(existingTx?.categoryId || 'cat_food');
+  const [date, setDate] = useState(
+    existingTx?.transactionDate || new Date().toISOString().substring(0, 10)
+  );
+  const [categoryId, setCategoryId] = useState(
+    normalizeCategoryId(existingTx?.categoryId || 'cat_food')
+  );
   const [note, setNote] = useState(existingTx?.note || '');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const categoriesForType = DEFAULT_CATEGORIES.filter((c) => c.type === type);
+
+  const handleTypeChange = (val: string) => {
+    const nextType = val as 'expense' | 'income';
+    setType(nextType);
+    const firstCat = DEFAULT_CATEGORIES.find((c) => c.type === nextType);
+    if (firstCat) {
+      setCategoryId(firstCat.id);
+    }
+  };
 
   const handleUpdate = async () => {
     const parsedAmount = parseInt(amount.replace(/[.,\s]/g, ''), 10);
@@ -46,21 +59,27 @@ export const EditTransactionScreen: React.FC<Props> = ({ route, navigation }) =>
       setErrorMsg('Vui lòng nhập số tiền hợp lệ (> 0).');
       return;
     }
-    if (!auth.uid || !existingTx) return;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date.trim())) {
+      setErrorMsg('Định dạng ngày phải là YYYY-MM-DD.');
+      return;
+    }
+    if (!auth.uid || !existingTx) {
+      return;
+    }
 
     setErrorMsg(null);
     const updatedTx: Transaction = {
       ...existingTx,
       amount: parsedAmount,
-      categoryId,
-      transactionDate: date,
+      categoryId: normalizeCategoryId(categoryId),
+      transactionDate: date.trim(),
       type,
       merchantName: merchantName.trim() || undefined,
       note: note.trim() || undefined,
       updatedAt: new Date().toISOString(),
     };
     await dispatch(saveTransaction(updatedTx));
-    navigation.pop(2); // Go back to transaction list
+    navigation.pop(2);
   };
 
   return (
@@ -70,17 +89,17 @@ export const EditTransactionScreen: React.FC<Props> = ({ route, navigation }) =>
         <Card.Content style={styles.form}>
           <SegmentedButtons
             value={type}
-            onValueChange={(val) => setType(val as 'expense' | 'income')}
+            onValueChange={handleTypeChange}
             buttons={[
               {
                 value: 'expense',
                 label: t.transactions.filterExpense,
-                style: type === 'expense' ? { backgroundColor: colors.errorContainer } : undefined,
+                style: type === 'expense' ? styles.expenseSegment : undefined,
               },
               {
                 value: 'income',
                 label: t.transactions.filterIncome,
-                style: type === 'income' ? { backgroundColor: colors.primaryContainer } : undefined,
+                style: type === 'income' ? styles.incomeSegment : undefined,
               },
             ]}
           />
@@ -118,14 +137,14 @@ export const EditTransactionScreen: React.FC<Props> = ({ route, navigation }) =>
             {t.transactions.category}:
           </Text>
           <View style={styles.chipGrid}>
-            {CATEGORIES.map((c) => (
+            {categoriesForType.map((c) => (
               <Chip
                 key={c.id}
                 selected={categoryId === c.id}
                 onPress={() => setCategoryId(c.id)}
                 style={[styles.chip, categoryId === c.id ? styles.selectedChip : undefined]}
               >
-                {t.categories[c.labelKey as keyof typeof t.categories] || c.id}
+                {getCategoryDisplayName(c.id, t.categories)}
               </Chip>
             ))}
           </View>
@@ -142,7 +161,7 @@ export const EditTransactionScreen: React.FC<Props> = ({ route, navigation }) =>
 
           <Button
             mode="contained"
-            icon={({ size, color }) => <Check size={size} color={color} />}
+            icon={renderCheckIcon}
             onPress={handleUpdate}
             style={styles.saveBtn}
             contentStyle={styles.btnContent}
@@ -171,6 +190,12 @@ const styles = StyleSheet.create({
   form: {
     gap: spacing.md,
     marginTop: spacing.xs,
+  },
+  expenseSegment: {
+    backgroundColor: colors.errorContainer,
+  },
+  incomeSegment: {
+    backgroundColor: colors.primaryContainer,
   },
   input: {
     backgroundColor: colors.surface,

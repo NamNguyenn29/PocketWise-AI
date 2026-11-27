@@ -1,14 +1,23 @@
 import React, { useState, useEffect } from 'react';
 import { StyleSheet, View, ScrollView, TouchableOpacity } from 'react-native';
-import { Card, Text, Button, Surface, Chip } from 'react-native-paper';
-import { Wallet, TrendingUp, TrendingDown, Sparkles, LogOut, Edit3 } from 'lucide-react-native';
+import { Card, Text, Button, Surface, Chip, ProgressBar } from 'react-native-paper';
+import {
+  Wallet,
+  TrendingUp,
+  TrendingDown,
+  LogOut,
+  Edit3,
+  PiggyBank,
+  AlertTriangle,
+  Check,
+} from 'lucide-react-native';
+import { useNavigation } from '@react-navigation/native';
 import { useAppDispatch, useAppSelector } from '../../../app/store';
 import { signOutUser } from '../../auth/authSlice';
 import { loadTransactions } from '../../transactions/transactionSlice';
 import { fetchMonthlyIncome, updateMonthlyIncome, setSelectedMonth } from '../../income/incomeSlice';
-import { computeMonthlySummary } from '../../../domain/services/financialMath.service';
+import { computeMonthlySummary, computeCashFlowForecast } from '../../../domain/services/financialMath.service';
 import { formatVND } from '../../../shared/utils/currency';
-import { useNavigation } from '@react-navigation/native';
 import { MonthlyIncomeModal } from '../../income/components/MonthlyIncomeModal';
 import { colors, spacing, borderRadius } from '../../../theme/tokens';
 import { useI18n } from '../../../i18n/useI18n';
@@ -20,6 +29,8 @@ const renderLogOutIcon = ({ size, color }: { size: number; color: string }) => (
 const renderEditIcon = ({ size, color }: { size: number; color: string }) => (
   <Edit3 size={size} color={color} />
 );
+
+const renderSelectedMonthCheck = () => <Check size={13} color={colors.onPrimary} />;
 
 export const HomeScreen: React.FC = () => {
   const dispatch = useAppDispatch();
@@ -39,8 +50,10 @@ export const HomeScreen: React.FC = () => {
   }, [dispatch, auth.uid, selectedMonth]);
 
   const summary = computeMonthlySummary(selectedMonth, currentMonthIncome, transactions);
+  const forecast = computeCashFlowForecast(selectedMonth, summary);
+
   const activeTransactions = transactions
-    .filter((t) => !t.deletedAt && t.transactionDate.startsWith(selectedMonth))
+    .filter((tr) => !tr.deletedAt && tr.transactionDate.startsWith(selectedMonth))
     .slice(0, 5);
 
   const availableMonths = Array.from(
@@ -50,11 +63,33 @@ export const HomeScreen: React.FC = () => {
         .filter((tr) => !tr.deletedAt)
         .map((tr) => tr.transactionDate.substring(0, 7)),
     ])
-  ).sort().reverse();
+  )
+    .sort()
+    .reverse();
+
+  const savingsPct = summary.totalIncome > 0 ? Math.max(0, Math.round(summary.savingsRate * 100)) : 0;
+  const isDeficit = summary.totalIncome > 0 && summary.estimatedCashFlow < 0;
+  const isCompletedMonth = forecast.remainingDays === 0;
+
+  const formatTransactionTitle = (merchantName?: string, type?: 'expense' | 'income') => {
+    const raw = (merchantName || '').trim();
+    if (!raw || raw.toLowerCase() === 'income') {
+      return type === 'income'
+        ? language === 'vi'
+          ? 'Thu nhập tháng'
+          : 'Monthly Income'
+        : language === 'vi'
+        ? 'Khoản chi tiêu'
+        : 'Expense';
+    }
+    if (raw.toLowerCase() === 'expense') {
+      return language === 'vi' ? 'Khoản chi tiêu' : 'Expense';
+    }
+    return raw;
+  };
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      {/* Header Profile */}
       <View style={styles.header}>
         <View>
           <Text variant="titleMedium" style={styles.greeting}>
@@ -74,28 +109,32 @@ export const HomeScreen: React.FC = () => {
         </Button>
       </View>
 
-      {/* Quick Month Selector */}
       {availableMonths.length > 1 && (
         <View style={styles.monthsPillRow}>
           <Text variant="bodySmall" style={styles.monthsPillLabel}>
             {language === 'vi' ? 'Tháng xem:' : 'Month:'}
           </Text>
           <View style={styles.monthsPillList}>
-            {availableMonths.map((m) => (
-              <Chip
-                key={m}
-                selected={m === selectedMonth}
-                onPress={() => dispatch(setSelectedMonth(m))}
-                style={[styles.monthChip, m === selectedMonth ? styles.monthChipActive : undefined]}
-              >
-                {m}
-              </Chip>
-            ))}
+            {availableMonths.map((m) => {
+              const isSelected = m === selectedMonth;
+              return (
+                <Chip
+                  key={m}
+                  selected={isSelected}
+                  showSelectedCheck={false}
+                  icon={isSelected ? renderSelectedMonthCheck : undefined}
+                  onPress={() => dispatch(setSelectedMonth(m))}
+                  style={[styles.monthChip, isSelected ? styles.monthChipActive : undefined]}
+                  textStyle={isSelected ? styles.monthChipTextActive : styles.monthChipText}
+                >
+                  {m}
+                </Chip>
+              );
+            })}
           </View>
         </View>
       )}
 
-      {/* Cash Flow Summary Card */}
       <Card style={styles.summaryCard} mode="elevated">
         <Card.Content>
           <View style={styles.cardHeaderRow}>
@@ -116,7 +155,7 @@ export const HomeScreen: React.FC = () => {
             variant="displaySmall"
             style={[
               styles.balanceText,
-              summary.estimatedCashFlow < 0 ? { color: colors.error } : null,
+              summary.estimatedCashFlow < 0 ? styles.deficitBalanceText : undefined,
             ]}
           >
             {formatVND(summary.estimatedCashFlow)}
@@ -124,7 +163,7 @@ export const HomeScreen: React.FC = () => {
 
           <View style={styles.flowRow}>
             <View style={styles.flowItem}>
-              <View style={[styles.flowBadge, { backgroundColor: colors.primaryContainer }]}>
+              <View style={[styles.flowBadge, styles.incomeBadgeBg]}>
                 <TrendingUp size={16} color={colors.primary} />
               </View>
               <View>
@@ -138,7 +177,7 @@ export const HomeScreen: React.FC = () => {
             </View>
 
             <View style={styles.flowItem}>
-              <View style={[styles.flowBadge, { backgroundColor: colors.errorContainer }]}>
+              <View style={[styles.flowBadge, styles.expenseBadgeBg]}>
                 <TrendingDown size={16} color={colors.error} />
               </View>
               <View>
@@ -151,29 +190,96 @@ export const HomeScreen: React.FC = () => {
               </View>
             </View>
           </View>
+
+          {summary.totalExpense > 0 || summary.totalIncome > 0 ? (
+            <View style={styles.forecastBar}>
+              <Text variant="labelSmall" style={styles.forecastText}>
+                {language === 'vi'
+                  ? `TB ngày: ${formatVND(forecast.dailyBurnRate)}/ngày`
+                  : `Avg: ${formatVND(forecast.dailyBurnRate)}/day`}
+              </Text>
+              {!isCompletedMonth && summary.totalIncome > 0 && (
+                <Text variant="labelSmall" style={styles.forecastSafeText}>
+                  {language === 'vi'
+                    ? `An toàn: ${formatVND(forecast.safeToSpendPerDay)}/ngày`
+                    : `Safe: ${formatVND(forecast.safeToSpendPerDay)}/day`}
+                </Text>
+              )}
+            </View>
+          ) : null}
         </Card.Content>
       </Card>
 
-      {/* AI High-Priority Insight Preview */}
-      <Surface style={styles.insightSurface} elevation={1}>
-        <View style={styles.insightHeader}>
-          <Sparkles size={20} color={colors.primary} />
-          <Text variant="titleSmall" style={styles.insightTitle}>
-            {language === 'vi' ? 'Gợi ý từ PocketWise AI' : 'Insight from PocketWise AI'}
-          </Text>
+      <Surface
+        style={[styles.savingsCard, isDeficit ? styles.savingsCardDeficit : undefined]}
+        elevation={1}
+      >
+        <View style={styles.savingsTopRow}>
+          <View style={styles.savingsTitleRow}>
+            <View
+              style={[
+                styles.savingsIconWrap,
+                isDeficit ? styles.expenseBadgeBg : styles.incomeBadgeBg,
+              ]}
+            >
+              {isDeficit ? (
+                <AlertTriangle size={18} color={colors.error} />
+              ) : (
+                <PiggyBank size={18} color={colors.primary} />
+              )}
+            </View>
+            <View>
+              <Text variant="titleSmall" style={styles.savingsTitle}>
+                {summary.totalIncome === 0
+                  ? language === 'vi'
+                    ? 'Thiết lập thu nhập tháng'
+                    : 'Set Monthly Income'
+                  : isDeficit
+                  ? language === 'vi'
+                    ? 'Cảnh báo vượt thu nhập'
+                    : 'Spending Exceeds Income'
+                  : language === 'vi'
+                  ? 'Tỷ lệ tích lũy dòng tiền'
+                  : 'Monthly Savings Rate'}
+              </Text>
+              <Text variant="labelSmall" style={styles.savingsSubtitle}>
+                {summary.totalIncome === 0
+                  ? language === 'vi'
+                    ? 'Bấm "Thu nhập" ở thẻ trên để theo dõi tỷ lệ tiết kiệm'
+                    : 'Tap "Income" above to track your savings rate'
+                  : isDeficit
+                  ? `Chi vượt thu ${formatVND(Math.abs(summary.estimatedCashFlow))}`
+                  : `Đã giữ lại ${formatVND(summary.estimatedCashFlow)} / mục tiêu ≥ 20%`}
+              </Text>
+            </View>
+          </View>
+
+          {summary.totalIncome > 0 && (
+            <View
+              style={[
+                styles.pctPill,
+                isDeficit ? styles.expenseBadgeBg : styles.incomeBadgeBg,
+              ]}
+            >
+              <Text
+                variant="titleSmall"
+                style={isDeficit ? styles.pctTextDeficit : styles.pctTextPositive}
+              >
+                {isDeficit ? 'Âm' : `${savingsPct}%`}
+              </Text>
+            </View>
+          )}
         </View>
-        <Text variant="bodyMedium" style={styles.insightText}>
-          {summary.totalIncome > 0
-            ? language === 'vi'
-              ? `Tỷ lệ tiết kiệm tháng này đạt ${(summary.savingsRate * 100).toFixed(0)}%. Hãy tiếp tục duy trì ngân sách hợp lý!`
-              : `Savings rate this month is ${(summary.savingsRate * 100).toFixed(0)}%. Keep up your healthy budget!`
-            : language === 'vi'
-            ? 'Chưa có thông tin thu nhập tháng này. Hãy bấm "Thu nhập" để thiết lập mức thu nhập của bạn.'
-            : 'No income recorded for this month yet. Tap "Income" to configure your baseline.'}
-        </Text>
+
+        {summary.totalIncome > 0 && (
+          <ProgressBar
+            progress={isDeficit ? 1 : Math.min(1, summary.savingsRate)}
+            color={isDeficit ? colors.error : colors.primary}
+            style={styles.savingsProgress}
+          />
+        )}
       </Surface>
 
-      {/* Recent Transactions List */}
       <View style={styles.sectionHeader}>
         <Text variant="titleMedium" style={styles.sectionTitle}>
           {t.dashboard.recentTransactions} ({activeTransactions.length})
@@ -202,7 +308,7 @@ export const HomeScreen: React.FC = () => {
               <Surface style={styles.txItem} elevation={0}>
                 <View>
                   <Text variant="titleSmall" style={styles.txMerchant}>
-                    {tx.merchantName || (tx.type === 'expense' ? (language === 'vi' ? 'Khoản chi tiêu' : 'Expense') : (language === 'vi' ? 'Khoản thu' : 'Income'))}
+                    {formatTransactionTitle(tx.merchantName, tx.type)}
                   </Text>
                   <Text variant="bodySmall" style={styles.txDate}>
                     {tx.transactionDate}
@@ -221,7 +327,6 @@ export const HomeScreen: React.FC = () => {
         </View>
       )}
 
-      {/* Monthly Income Modal */}
       <MonthlyIncomeModal
         visible={isIncomeModalVisible}
         month={selectedMonth}
@@ -276,6 +381,9 @@ const styles = StyleSheet.create({
     color: colors.primary,
     marginVertical: spacing.xs,
   },
+  deficitBalanceText: {
+    color: colors.error,
+  },
   flowRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -296,6 +404,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
+  incomeBadgeBg: {
+    backgroundColor: colors.primaryContainer,
+  },
+  expenseBadgeBg: {
+    backgroundColor: colors.errorContainer,
+  },
   flowTitle: {
     color: colors.onSurfaceVariant,
   },
@@ -307,26 +421,83 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: colors.error,
   },
-  insightSurface: {
+  forecastBar: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: spacing.xs,
+    marginTop: spacing.sm,
+    paddingTop: spacing.xs,
+    borderTopWidth: 1,
+    borderTopColor: colors.outlineVariant,
+  },
+  forecastText: {
+    color: colors.onSurfaceVariant,
+    fontWeight: '500',
+  },
+  forecastSafeText: {
+    color: colors.primary,
+    fontWeight: '700',
+  },
+  savingsCard: {
     padding: spacing.md,
     borderRadius: borderRadius.md,
-    backgroundColor: colors.primaryContainer,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.outlineVariant,
+    gap: spacing.sm,
   },
-  insightHeader: {
+  savingsCardDeficit: {
+    borderColor: colors.errorContainer,
+  },
+  savingsTopRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  savingsTitleRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.xs,
-    marginBottom: spacing.xs,
+    gap: spacing.sm,
+    flex: 1,
   },
-  insightTitle: {
-    fontWeight: '600',
-    color: colors.onPrimaryContainer,
+  savingsIconWrap: {
+    width: 36,
+    height: 36,
+    borderRadius: borderRadius.full,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
-  insightText: {
-    color: colors.onPrimaryContainer,
+  savingsTitle: {
+    fontWeight: '700',
+    color: colors.onSurface,
+  },
+  savingsSubtitle: {
+    color: colors.onSurfaceVariant,
+    marginTop: 1,
+  },
+  pctPill: {
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 4,
+    borderRadius: borderRadius.full,
+  },
+  pctTextDeficit: {
+    fontWeight: '800',
+    color: colors.error,
+  },
+  pctTextPositive: {
+    fontWeight: '800',
+    color: colors.primary,
+  },
+  savingsProgress: {
+    height: 6,
+    borderRadius: borderRadius.full,
+    backgroundColor: colors.surfaceVariant,
   },
   sectionHeader: {
-    marginTop: spacing.sm,
+    marginTop: spacing.xs,
   },
   sectionTitle: {
     fontWeight: '600',
@@ -386,8 +557,17 @@ const styles = StyleSheet.create({
   },
   monthChip: {
     backgroundColor: colors.surfaceVariant,
+    borderRadius: borderRadius.sm,
   },
   monthChipActive: {
-    backgroundColor: colors.primaryContainer,
+    backgroundColor: colors.primary,
+  },
+  monthChipText: {
+    color: colors.onSurface,
+    fontWeight: '500',
+  },
+  monthChipTextActive: {
+    color: colors.onPrimary,
+    fontWeight: '700',
   },
 });

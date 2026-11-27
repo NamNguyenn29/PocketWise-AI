@@ -1,4 +1,4 @@
-import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
+import { createSlice, createAsyncThunk, PayloadAction } from '@reduxjs/toolkit';
 import { Receipt } from '../../domain/entities/receipt';
 import { Transaction } from '../../domain/entities/transaction';
 import { ValidatedReceiptExtraction } from '../../ai/extraction/extraction.schema';
@@ -9,12 +9,16 @@ import {
   getReceiptRepository,
 } from '../../data/repositories/receipt.factory';
 import { getTransactionRepository } from '../../data/repositories/finance.factory';
-import { getSyncQueue } from '../../data/repositories/sync.factory';
+import { getSyncQueue, getRemoteDatabase } from '../../data/repositories/sync.factory';
 import { triggerSync } from '../sync/syncSlice';
+import { upsertTransactionLocal } from '../transactions/transactionSlice';
 import { addRealNotification } from '../notifications/notificationSlice';
 import { formatVND } from '../../shared/utils/currency';
+import { normalizeCategoryId } from '../../domain/constants/categories';
 
 export type ReceiptScanState = {
+  items: Receipt[];
+  isLoadingHistory: boolean;
   activeDraft: Receipt | null;
   activeExtraction: ValidatedReceiptExtraction | null;
   consistencyReport: ConsistencyReport | null;
@@ -23,6 +27,8 @@ export type ReceiptScanState = {
 };
 
 const initialState: ReceiptScanState = {
+  items: [],
+  isLoadingHistory: false,
   activeDraft: null,
   activeExtraction: null,
   consistencyReport: null,
@@ -30,11 +36,51 @@ const initialState: ReceiptScanState = {
   error: null,
 };
 
+export const loadReceipts = createAsyncThunk(
+  'receipt/loadHistory',
+  async (uid: string, { rejectWithValue }) => {
+    try {
+      const repo = getReceiptRepository();
+      let list = await repo.getReceipts(uid);
+      const localMap = new Map(list.map((r) => [r.id, r]));
+
+      try {
+        const remoteDb = getRemoteDatabase();
+        const remoteMap = await remoteDb.get<Record<string, Receipt>>(`/users/${uid}/receipts`);
+        if (remoteMap) {
+          let changed = false;
+          for (const rcpt of Object.values(remoteMap)) {
+            if (rcpt && rcpt.id) {
+              const localRcpt = localMap.get(rcpt.id);
+              const remoteUpdated = rcpt.updatedAt || rcpt.createdAt || '';
+              const localUpdated = localRcpt?.updatedAt || localRcpt?.createdAt || '';
+              if (!localRcpt || remoteUpdated >= localUpdated) {
+                await repo.saveReceipt({ ...rcpt, uid });
+                changed = true;
+              }
+            }
+          }
+          if (changed) {
+            list = await repo.getReceipts(uid);
+          }
+        }
+      } catch {
+        // Offline-first fallback
+      }
+
+      return list;
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Không tải được lịch sử hóa đơn.';
+      return rejectWithValue(message);
+    }
+  }
+);
+
 export const scanAndExtractReceipt = createAsyncThunk(
   'receipt/scanAndExtract',
   async (
     { uid, imageUri }: { uid: string; imageUri: string },
-    { dispatch, rejectWithValue }
+    { rejectWithValue }
   ) => {
     try {
       // 1. OCR Recognition
@@ -70,7 +116,7 @@ export const scanAndExtractReceipt = createAsyncThunk(
         paymentMethod: extraction.paymentMethod,
         rawOcrText: ocrResult.text,
         extractionStatus: 'draft',
-        confidence: null, // calibrated confidence not fabricated
+        confidence: null,
         imageLocalPath: imageUri,
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
@@ -121,6 +167,9 @@ export const confirmReceipt = createAsyncThunk(
         throw new Error('Không tìm thấy bản nháp hóa đơn.');
       }
 
+      const now = new Date().toISOString();
+      const normalizedCategoryId = normalizeCategoryId(confirmedCategoryId);
+
       // 1. Update receipt status to confirmed
       const confirmedReceipt: Receipt = {
         ...draft,
@@ -128,11 +177,11 @@ export const confirmReceipt = createAsyncThunk(
         receiptDate: confirmedDate,
         total: confirmedTotal,
         extractionStatus: 'confirmed',
-        updatedAt: new Date().toISOString(),
+        updatedAt: now,
       };
       await receiptRepo.saveReceipt(confirmedReceipt);
 
-      // 2. Create Confirmed Transaction
+      // 2. Create Confirmed Transaction (single source of truth, no duplicate write)
       const transactionRepo = getTransactionRepository();
       const newTransaction: Transaction = {
         id: `tx_rcpt_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
@@ -140,15 +189,16 @@ export const confirmReceipt = createAsyncThunk(
         receiptId: confirmedReceipt.id,
         type: 'expense',
         merchantName: confirmedMerchant,
-        categoryId: confirmedCategoryId,
+        categoryId: normalizedCategoryId,
         amount: confirmedTotal,
         transactionDate: confirmedDate,
         note: confirmedNote,
         source: 'receipt',
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
+        createdAt: now,
+        updatedAt: now,
       };
       await transactionRepo.saveTransaction(newTransaction);
+      dispatch(upsertTransactionLocal(newTransaction));
 
       // 3. Enqueue both records to SyncQueue and trigger sync to Firebase RTDB
       try {
@@ -181,7 +231,7 @@ export const confirmReceipt = createAsyncThunk(
             type: 'receipt_scanned',
             title: 'Hóa đơn đã được ghi nhận',
             message: `Hóa đơn "${confirmedMerchant}" trị giá ${formatVND(confirmedTotal)} đã được xác nhận vào lịch sử chi tiêu.`,
-            timestamp: new Date().toISOString(),
+            timestamp: now,
             isRead: false,
             relatedId: newTransaction.id,
           })
@@ -212,9 +262,28 @@ export const receiptSlice = createSlice({
       state.isProcessing = false;
       state.error = null;
     },
+    clearReceipts: (state) => {
+      state.items = [];
+      state.isLoadingHistory = false;
+      state.activeDraft = null;
+      state.activeExtraction = null;
+      state.consistencyReport = null;
+      state.isProcessing = false;
+      state.error = null;
+    },
   },
   extraReducers: (builder) => {
-    // scan
+    builder.addCase(loadReceipts.pending, (state) => {
+      state.isLoadingHistory = true;
+    });
+    builder.addCase(loadReceipts.fulfilled, (state, action: PayloadAction<Receipt[]>) => {
+      state.isLoadingHistory = false;
+      state.items = action.payload;
+    });
+    builder.addCase(loadReceipts.rejected, (state) => {
+      state.isLoadingHistory = false;
+    });
+
     builder.addCase(scanAndExtractReceipt.pending, (state) => {
       state.isProcessing = true;
       state.error = null;
@@ -224,6 +293,10 @@ export const receiptSlice = createSlice({
       state.activeDraft = action.payload.receipt;
       state.activeExtraction = action.payload.extraction;
       state.consistencyReport = action.payload.consistency;
+      state.items = [
+        action.payload.receipt,
+        ...state.items.filter((r) => r.id !== action.payload.receipt.id),
+      ];
       state.error = null;
     });
     builder.addCase(scanAndExtractReceipt.rejected, (state, action) => {
@@ -231,15 +304,20 @@ export const receiptSlice = createSlice({
       state.error = action.payload as string;
     });
 
-    // confirm
-    builder.addCase(confirmReceipt.fulfilled, (state) => {
+    builder.addCase(confirmReceipt.fulfilled, (state, action) => {
       state.activeDraft = null;
       state.activeExtraction = null;
       state.consistencyReport = null;
+      const idx = state.items.findIndex((r) => r.id === action.payload.receipt.id);
+      if (idx >= 0) {
+        state.items[idx] = action.payload.receipt;
+      } else {
+        state.items.unshift(action.payload.receipt);
+      }
     });
   },
 });
 
-export const { clearActiveDraft } = receiptSlice.actions;
+export const { clearActiveDraft, clearReceipts } = receiptSlice.actions;
 
 export default receiptSlice.reducer;

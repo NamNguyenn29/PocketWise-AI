@@ -1,40 +1,36 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect } from 'react';
 import { StyleSheet, View, ScrollView, Image } from 'react-native';
 import { Card, Text, Button, Divider, Surface } from 'react-native-paper';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { AppStackParamList } from '../../../navigation/types';
-import { useAppSelector } from '../../../app/store';
-import { getReceiptRepository } from '../../../data/repositories/receipt.factory';
-import { Receipt } from '../../../domain/entities/receipt';
+import { useAppDispatch, useAppSelector } from '../../../app/store';
+import { loadReceipts } from '../receiptSlice';
 import { formatVND } from '../../../shared/utils/currency';
 import { useI18n } from '../../../i18n/useI18n';
 import { colors, spacing, borderRadius } from '../../../theme/tokens';
-import { Store, Calendar, CreditCard, Tag, ArrowLeft, Image as ImageIcon } from 'lucide-react-native';
 
 type Props = NativeStackScreenProps<AppStackParamList, 'ReceiptDetail'>;
 
 export const ReceiptDetailScreen: React.FC<Props> = ({ route, navigation }) => {
   const { receiptId } = route.params;
+  const dispatch = useAppDispatch();
   const { t, language } = useI18n();
   const auth = useAppSelector((state) => state.auth);
-  const [receipt, setReceipt] = useState<Receipt | null>(null);
+  const receipts = useAppSelector((state) => state.receipt.items);
+
+  const receipt = receipts.find((r) => r.id === receiptId) || null;
 
   useEffect(() => {
-    const loadReceipt = async () => {
-      if (auth.uid) {
-        const repo = getReceiptRepository();
-        const found = await repo.getReceiptById(auth.uid, receiptId);
-        setReceipt(found);
-      }
-    };
-    loadReceipt();
-  }, [auth.uid, receiptId]);
+    if (!receipt && auth.uid) {
+      dispatch(loadReceipts(auth.uid));
+    }
+  }, [dispatch, auth.uid, receipt]);
 
   if (!receipt) {
     return (
       <View style={styles.center}>
         <Text variant="titleMedium">{t.common.empty}</Text>
-        <Button mode="contained" onPress={() => navigation.goBack()} style={{ marginTop: spacing.md }}>
+        <Button mode="contained" onPress={() => navigation.goBack()} style={styles.backBtn}>
           {t.common.back}
         </Button>
       </View>
@@ -43,7 +39,6 @@ export const ReceiptDetailScreen: React.FC<Props> = ({ route, navigation }) => {
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      {/* Receipt Image if available */}
       {receipt.imageLocalPath ? (
         <Card style={styles.imageCard} mode="elevated">
           <Image
@@ -54,7 +49,6 @@ export const ReceiptDetailScreen: React.FC<Props> = ({ route, navigation }) => {
         </Card>
       ) : null}
 
-      {/* Hero Overview */}
       <Card style={styles.heroCard} mode="elevated">
         <Card.Content style={styles.heroContent}>
           <Text variant="titleLarge" style={styles.merchantName}>
@@ -69,7 +63,6 @@ export const ReceiptDetailScreen: React.FC<Props> = ({ route, navigation }) => {
         </Card.Content>
       </Card>
 
-      {/* Financial Breakdown */}
       <Card style={styles.card} mode="outlined">
         <Card.Title title={language === 'vi' ? 'Bóc tách tài chính' : 'Financial Breakdown'} />
         <Card.Content style={styles.breakdownList}>
@@ -80,6 +73,17 @@ export const ReceiptDetailScreen: React.FC<Props> = ({ route, navigation }) => {
               </Text>
               <Text variant="bodyMedium" style={styles.value}>
                 {formatVND(receipt.subtotal)}
+              </Text>
+            </View>
+          ) : null}
+
+          {receipt.tax ? (
+            <View style={styles.breakdownRow}>
+              <Text variant="bodyMedium" style={styles.label}>
+                {language === 'vi' ? 'Thuế (VAT)' : 'Tax'}
+              </Text>
+              <Text variant="bodyMedium" style={styles.value}>
+                +{formatVND(receipt.tax)}
               </Text>
             </View>
           ) : null}
@@ -108,14 +112,13 @@ export const ReceiptDetailScreen: React.FC<Props> = ({ route, navigation }) => {
         </Card.Content>
       </Card>
 
-      {/* Raw OCR Text snippet */}
       {receipt.rawOcrText ? (
         <Card style={styles.card} mode="outlined">
           <Card.Title title={language === 'vi' ? 'Văn bản gốc bóc tách' : 'Extracted Text'} />
           <Card.Content>
             <Surface style={styles.ocrSurface}>
               <Text variant="bodySmall" style={styles.ocrText}>
-                {receipt.rawOcrText.trim().substring(0, 300)}...
+                {receipt.rawOcrText.trim()}
               </Text>
             </Surface>
           </Card.Content>
@@ -139,6 +142,9 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
+  },
+  backBtn: {
+    marginTop: spacing.md,
   },
   imageCard: {
     borderRadius: borderRadius.md,

@@ -13,7 +13,20 @@
           "package_name": "com.pocketwise.app"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "838280732037-e0aq9l6k73gdgfb8t4k91kcin8k128jj.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.pocketwise.app",
+            "certificate_hash": "ff8d55749915f18592fb6da2ed5ceee9e9110d56"
+          }
+        },
+        {
+          "client_id": "838280732037-2j8uh42cdhen8ot06hmdftakf7bnhnqe.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyCAsTZxMk1MoRxk0AZVKQ_-PwAZSuNBRqo"
@@ -21,7 +34,12 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "838280732037-2j8uh42cdhen8ot06hmdftakf7bnhnqe.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
         }
       }
     }

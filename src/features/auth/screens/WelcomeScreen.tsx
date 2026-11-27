@@ -1,14 +1,26 @@
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
-import { Button, Text, Surface } from 'react-native-paper';
+import { Button, Text, Surface, HelperText } from 'react-native-paper';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Wallet, ShieldCheck, Zap } from 'lucide-react-native';
 import { AuthStackParamList } from '../../../navigation/types';
+import { useAppDispatch, useAppSelector } from '../../../app/store';
+import { signInWithGoogleUser, clearError } from '../authSlice';
+import { GoogleSignInButton } from '../components/GoogleSignInButton';
 import { colors, spacing, borderRadius } from '../../../theme/tokens';
 
 type Props = NativeStackScreenProps<AuthStackParamList, 'Welcome'>;
 
 export const WelcomeScreen: React.FC<Props> = ({ navigation }) => {
+  const dispatch = useAppDispatch();
+  const { isGoogleLoading, isLoading, error } = useAppSelector((state) => state.auth);
+  const isBusy = isLoading || isGoogleLoading;
+
+  const handleGoogleSignIn = () => {
+    dispatch(clearError());
+    dispatch(signInWithGoogleUser());
+  };
+
   return (
     <View style={styles.container}>
       <View style={styles.heroSection}>
@@ -39,17 +51,34 @@ export const WelcomeScreen: React.FC<Props> = ({ navigation }) => {
       </View>
 
       <View style={styles.actionSection}>
+        {error ? <HelperText type="error">{error}</HelperText> : null}
+
+        <GoogleSignInButton
+          onPress={handleGoogleSignIn}
+          loading={isGoogleLoading}
+          disabled={isBusy}
+          label="Đăng nhập nhanh bằng Google"
+        />
+
         <Button
           mode="contained"
-          onPress={() => navigation.navigate('SignIn')}
+          disabled={isBusy}
+          onPress={() => {
+            dispatch(clearError());
+            navigation.navigate('SignIn');
+          }}
           style={styles.primaryButton}
           contentStyle={styles.buttonContent}
         >
-          Đăng nhập
+          Đăng nhập bằng Email
         </Button>
         <Button
           mode="outlined"
-          onPress={() => navigation.navigate('SignUp')}
+          disabled={isBusy}
+          onPress={() => {
+            dispatch(clearError());
+            navigation.navigate('SignUp');
+          }}
           style={styles.secondaryButton}
           contentStyle={styles.buttonContent}
         >

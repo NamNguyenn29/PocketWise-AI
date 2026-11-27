@@ -1,17 +1,19 @@
 import React, { useState } from 'react';
 import { StyleSheet, View, KeyboardAvoidingView, Platform } from 'react-native';
-import { Button, Text, TextInput, HelperText, ActivityIndicator } from 'react-native-paper';
+import { Button, Text, TextInput, HelperText, ActivityIndicator, Divider } from 'react-native-paper';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { AuthStackParamList } from '../../../navigation/types';
 import { useAppDispatch, useAppSelector } from '../../../app/store';
-import { signInUser, clearError } from '../authSlice';
+import { signInUser, signInWithGoogleUser, clearError } from '../authSlice';
+import { GoogleSignInButton } from '../components/GoogleSignInButton';
 import { colors, spacing, borderRadius } from '../../../theme/tokens';
 
 type Props = NativeStackScreenProps<AuthStackParamList, 'SignIn'>;
 
 export const SignInScreen: React.FC<Props> = ({ navigation }) => {
   const dispatch = useAppDispatch();
-  const { isLoading, error: authError } = useAppSelector((state) => state.auth);
+  const { isLoading, isGoogleLoading, error: authError } = useAppSelector((state) => state.auth);
+  const isBusy = isLoading || isGoogleLoading;
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -26,6 +28,12 @@ export const SignInScreen: React.FC<Props> = ({ navigation }) => {
     }
     setLocalError(null);
     await dispatch(signInUser({ email: email.trim(), password }));
+  };
+
+  const handleGoogleSignIn = async () => {
+    setLocalError(null);
+    dispatch(clearError());
+    await dispatch(signInWithGoogleUser());
   };
 
   const errorMessage = localError || authError;
@@ -58,7 +66,7 @@ export const SignInScreen: React.FC<Props> = ({ navigation }) => {
           autoCapitalize="none"
           keyboardType="email-address"
           mode="outlined"
-          disabled={isLoading}
+          disabled={isBusy}
           style={styles.input}
         />
         <TextInput
@@ -79,21 +87,54 @@ export const SignInScreen: React.FC<Props> = ({ navigation }) => {
             />
           }
           mode="outlined"
-          disabled={isLoading}
+          disabled={isBusy}
           style={styles.input}
         />
+
+        <View style={styles.forgotRow}>
+          <Button
+            mode="text"
+            compact
+            disabled={isBusy}
+            onPress={() => {
+              dispatch(clearError());
+              navigation.navigate('ForgotPassword', { initialEmail: email.trim() || undefined });
+            }}
+          >
+            Quên mật khẩu?
+          </Button>
+        </View>
 
         {errorMessage ? <HelperText type="error">{errorMessage}</HelperText> : null}
 
         <Button
           mode="contained"
           onPress={handleSignIn}
-          disabled={isLoading}
+          disabled={isBusy}
           style={styles.button}
           contentStyle={styles.buttonContent}
         >
-          {isLoading ? <ActivityIndicator animating color="#FFFFFF" size="small" /> : 'Đăng nhập'}
+          {isLoading ? (
+            <ActivityIndicator animating color={colors.onPrimary} size="small" />
+          ) : (
+            'Đăng nhập'
+          )}
         </Button>
+
+        <View style={styles.dividerRow}>
+          <Divider style={styles.dividerLine} />
+          <Text variant="labelSmall" style={styles.dividerText}>
+            HOẶC
+          </Text>
+          <Divider style={styles.dividerLine} />
+        </View>
+
+        <GoogleSignInButton
+          onPress={handleGoogleSignIn}
+          loading={isGoogleLoading}
+          disabled={isBusy}
+          label="Tiếp tục với Google"
+        />
       </View>
 
       <View style={styles.footer}>
@@ -103,7 +144,7 @@ export const SignInScreen: React.FC<Props> = ({ navigation }) => {
         <Button
           mode="text"
           compact
-          disabled={isLoading}
+          disabled={isBusy}
           onPress={() => {
             dispatch(clearError());
             navigation.navigate('SignUp');
@@ -140,12 +181,29 @@ const styles = StyleSheet.create({
   input: {
     backgroundColor: colors.surface,
   },
+  forgotRow: {
+    alignItems: 'flex-end',
+  },
   button: {
-    marginTop: spacing.md,
+    marginTop: spacing.xs,
     borderRadius: borderRadius.md,
   },
   buttonContent: {
     paddingVertical: spacing.xs,
+  },
+  dividerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    marginVertical: spacing.xs,
+  },
+  dividerLine: {
+    flex: 1,
+    backgroundColor: colors.outline,
+  },
+  dividerText: {
+    color: colors.onSurfaceVariant,
+    fontWeight: '600',
   },
   footer: {
     flexDirection: 'row',

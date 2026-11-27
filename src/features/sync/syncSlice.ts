@@ -48,7 +48,14 @@ export const refreshPendingCount = createAsyncThunk(
 export const syncSlice = createSlice({
   name: 'sync',
   initialState,
-  reducers: {},
+  reducers: {
+    clearSyncState: (state) => {
+      state.pendingCount = 0;
+      state.isSyncing = false;
+      state.lastSyncedAt = null;
+      state.error = null;
+    },
+  },
   extraReducers: (builder) => {
     builder.addCase(triggerSync.pending, (state) => {
       state.isSyncing = true;
@@ -76,5 +83,7 @@ export const syncSlice = createSlice({
     });
   },
 });
+
+export const { clearSyncState } = syncSlice.actions;
 
 export default syncSlice.reducer;

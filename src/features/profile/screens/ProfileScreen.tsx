@@ -2,24 +2,27 @@ import React from 'react';
 import { StyleSheet, View, ScrollView } from 'react-native';
 import { Card, Text, Button, Avatar, Surface, Divider } from 'react-native-paper';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { Award, Calendar, Receipt, Edit2 } from 'lucide-react-native';
 import { AppStackParamList } from '../../../navigation/types';
 import { useAppSelector } from '../../../app/store';
 import { useI18n } from '../../../i18n/useI18n';
 import { colors, spacing, borderRadius } from '../../../theme/tokens';
-import { ShieldCheck, Award, Calendar, Receipt, Edit2, ArrowLeft } from 'lucide-react-native';
 
 type Props = NativeStackScreenProps<AppStackParamList, 'Profile'>;
+
+const renderEditIcon = ({ size, color }: { size: number; color: string }) => (
+  <Edit2 size={size} color={color} />
+);
 
 export const ProfileScreen: React.FC<Props> = ({ navigation }) => {
   const { t, language } = useI18n();
   const auth = useAppSelector((state) => state.auth);
   const transactions = useAppSelector((state) => state.transactions.items);
 
-  const activeTxs = transactions.filter((t) => !t.deletedAt);
+  const activeTxs = transactions.filter((tx) => !tx.deletedAt);
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      {/* Top Banner / Avatar Card */}
       <Card style={styles.bannerCard} mode="elevated">
         <Card.Content style={styles.avatarRow}>
           <Avatar.Text
@@ -45,7 +48,6 @@ export const ProfileScreen: React.FC<Props> = ({ navigation }) => {
         </Card.Content>
       </Card>
 
-      {/* Stats Summary */}
       <View style={styles.statsRow}>
         <Surface style={styles.statBox} elevation={1}>
           <Receipt size={22} color={colors.primary} />
@@ -68,7 +70,6 @@ export const ProfileScreen: React.FC<Props> = ({ navigation }) => {
         </Surface>
       </View>
 
-      {/* Account Details Card */}
       <Card style={styles.card} mode="outlined">
         <Card.Title title={t.profile.title} />
         <Card.Content style={styles.cardContent}>
@@ -89,6 +90,19 @@ export const ProfileScreen: React.FC<Props> = ({ navigation }) => {
               {auth.email || 'N/A'}
             </Text>
           </View>
+          {auth.profile?.phoneNumber ? (
+            <>
+              <Divider style={styles.divider} />
+              <View style={styles.infoRow}>
+                <Text variant="bodyMedium" style={styles.label}>
+                  {language === 'vi' ? 'Số điện thoại' : 'Phone'}
+                </Text>
+                <Text variant="bodyMedium" style={styles.value}>
+                  {auth.profile.phoneNumber}
+                </Text>
+              </View>
+            </>
+          ) : null}
           <Divider style={styles.divider} />
           <View style={styles.infoRow}>
             <Text variant="bodyMedium" style={styles.label}>
@@ -110,10 +124,9 @@ export const ProfileScreen: React.FC<Props> = ({ navigation }) => {
         </Card.Content>
       </Card>
 
-      {/* Action Buttons */}
       <Button
         mode="contained"
-        icon={({ size, color }) => <Edit2 size={size} color={color} />}
+        icon={renderEditIcon}
         onPress={() => navigation.navigate('EditProfile')}
         style={styles.editButton}
         contentStyle={styles.buttonContent}

@@ -18,6 +18,21 @@
    android/app/google-services.json
    ```
 
+### 1.1b Kích hoạt Đăng nhập Google (Google Sign-In)
+1. Lấy mã vân tay chứng chỉ **SHA-1** của keystore debug trên máy bạn:
+   ```bash
+   cd android && ./gradlew signingReport
+   ```
+   *(Hoặc dùng `keytool -list -v -keystore android/app/debug.keystore -alias androiddebugkey -storepass android -keypass android`)*
+2. Trên **Firebase Console**:
+   - Vào **Project Settings** → **Your apps (Android `com.pocketwise.app`)** → **Add fingerprint** và dán mã **SHA-1** vào.
+   - Vào **Authentication** → **Sign-in method** → Bật nhà cung cấp **Google** (chọn email hỗ trợ dự án và bấm Save).
+3. Tải lại file **`google-services.json`** mới nhất từ Firebase Console và ghi đè vào `android/app/google-services.json` (lúc này mảng `oauth_client` sẽ xuất hiện các client OAuth).
+4. Sao chép giá trị `client_id` có `"client_type": 3` (Web client ID) trong `google-services.json` và dán vào hằng số `GOOGLE_WEB_CLIENT_ID` trong file:
+   ```
+   src/shared/constants/googleAuthConfig.ts
+   ```
+
 ### 1.2 Triển khai Firebase Security Rules
 Trong thư mục gốc đã có sẵn:
 - **`database.rules.json`**: Quy tắc phân quyền bảo mật cho Firebase Realtime Database. Cấm truy cập chéo giữa các user, chỉ cho phép đọc/ghi tại `/users/{uid}/...` khi `auth.uid === $uid`.

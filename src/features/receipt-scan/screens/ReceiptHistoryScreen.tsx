@@ -1,35 +1,29 @@
-import React, { useState, useEffect } from 'react';
-import { StyleSheet, View, FlatList, TouchableOpacity, Image } from 'react-native';
-import { Card, Text, Surface, Chip, Button } from 'react-native-paper';
+import React, { useEffect } from 'react';
+import { StyleSheet, View, FlatList, TouchableOpacity } from 'react-native';
+import { Text, Surface, Chip, ActivityIndicator } from 'react-native-paper';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { ReceiptText, ArrowRight } from 'lucide-react-native';
 import { AppStackParamList } from '../../../navigation/types';
-import { useAppSelector } from '../../../app/store';
-import { getReceiptRepository } from '../../../data/repositories/receipt.factory';
+import { useAppDispatch, useAppSelector } from '../../../app/store';
+import { loadReceipts } from '../receiptSlice';
 import { Receipt } from '../../../domain/entities/receipt';
 import { formatVND } from '../../../shared/utils/currency';
 import { useI18n } from '../../../i18n/useI18n';
 import { colors, spacing, borderRadius } from '../../../theme/tokens';
-import { ReceiptText, Calendar, Store, ArrowRight, Camera } from 'lucide-react-native';
 
 type Props = NativeStackScreenProps<AppStackParamList, 'ReceiptHistory'>;
 
 export const ReceiptHistoryScreen: React.FC<Props> = ({ navigation }) => {
-  const { t, language } = useI18n();
+  const dispatch = useAppDispatch();
+  const { language } = useI18n();
   const auth = useAppSelector((state) => state.auth);
-  const [receipts, setReceipts] = useState<Receipt[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const { items: receipts, isLoadingHistory } = useAppSelector((state) => state.receipt);
 
   useEffect(() => {
-    const loadData = async () => {
-      if (auth.uid) {
-        const repo = getReceiptRepository();
-        const list = await repo.getReceipts(auth.uid);
-        setReceipts(list);
-      }
-      setIsLoading(false);
-    };
-    loadData();
-  }, [auth.uid]);
+    if (auth.uid) {
+      dispatch(loadReceipts(auth.uid));
+    }
+  }, [dispatch, auth.uid]);
 
   const renderReceiptItem = ({ item }: { item: Receipt }) => {
     const isConfirmed = item.extractionStatus === 'confirmed';
@@ -53,15 +47,16 @@ export const ReceiptHistoryScreen: React.FC<Props> = ({ navigation }) => {
               </Text>
               <Chip
                 compact
-                style={[
-                  styles.statusChip,
-                  isConfirmed ? styles.chipConfirmed : styles.chipDraft,
-                ]}
-                textStyle={{ fontSize: 11 }}
+                style={[styles.statusChip, isConfirmed ? styles.chipConfirmed : styles.chipDraft]}
+                textStyle={styles.chipLabel}
               >
                 {isConfirmed
-                  ? (language === 'vi' ? 'Đã xác nhận' : 'Confirmed')
-                  : (language === 'vi' ? 'Bản nháp' : 'Draft')}
+                  ? language === 'vi'
+                    ? 'Đã xác nhận'
+                    : 'Confirmed'
+                  : language === 'vi'
+                  ? 'Bản nháp'
+                  : 'Draft'}
               </Chip>
             </View>
           </View>
@@ -79,7 +74,11 @@ export const ReceiptHistoryScreen: React.FC<Props> = ({ navigation }) => {
 
   return (
     <View style={styles.container}>
-      {receipts.length === 0 ? (
+      {isLoadingHistory && receipts.length === 0 ? (
+        <View style={styles.emptyContainer}>
+          <ActivityIndicator size="large" color={colors.primary} />
+        </View>
+      ) : receipts.length === 0 ? (
         <View style={styles.emptyContainer}>
           <ReceiptText size={48} color={colors.outline} />
           <Text variant="titleMedium" style={styles.emptyTitle}>
@@ -155,6 +154,9 @@ const styles = StyleSheet.create({
   },
   chipDraft: {
     backgroundColor: colors.secondaryContainer,
+  },
+  chipLabel: {
+    fontSize: 11,
   },
   rightCol: {
     alignItems: 'flex-end',

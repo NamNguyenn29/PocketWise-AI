@@ -2,33 +2,34 @@ import React, { useState } from 'react';
 import { StyleSheet, View, ScrollView } from 'react-native';
 import { Card, Text, Button, TextInput, Chip, SegmentedButtons } from 'react-native-paper';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { RotateCcw, Check } from 'lucide-react-native';
 import { AppStackParamList } from '../../../navigation/types';
-import { useAppDispatch } from '../../../app/store';
+import { useAppDispatch, useAppSelector } from '../../../app/store';
 import { setFilterType, setFilterCategory, setSearchKeyword } from '../transactionSlice';
+import { DEFAULT_CATEGORIES, getCategoryDisplayName } from '../../../domain/constants/categories';
 import { useI18n } from '../../../i18n/useI18n';
 import { colors, spacing, borderRadius } from '../../../theme/tokens';
-import { Filter, RotateCcw, Check } from 'lucide-react-native';
 
 type Props = NativeStackScreenProps<AppStackParamList, 'SearchFilter'>;
 
-const CATEGORIES = [
-  'cat_food',
-  'cat_transport',
-  'cat_shopping',
-  'cat_housing',
-  'cat_health',
-  'cat_entertainment',
-  'cat_education',
-  'cat_other',
-];
+const renderCheckIcon = ({ size, color }: { size: number; color: string }) => (
+  <Check size={size} color={color} />
+);
+
+const renderResetIcon = ({ size, color }: { size: number; color: string }) => (
+  <RotateCcw size={size} color={color} />
+);
 
 export const SearchFilterScreen: React.FC<Props> = ({ navigation }) => {
   const dispatch = useAppDispatch();
   const { t } = useI18n();
+  const currentFilters = useAppSelector((state) => state.transactions);
 
-  const [keyword, setKeyword] = useState('');
-  const [type, setType] = useState<'all' | 'expense' | 'income'>('all');
-  const [selectedCat, setSelectedCat] = useState<string | null>(null);
+  const [keyword, setKeyword] = useState(currentFilters.searchKeyword);
+  const [type, setType] = useState<'all' | 'expense' | 'income'>(currentFilters.filterType);
+  const [selectedCat, setSelectedCat] = useState<string | null>(currentFilters.filterCategory);
+
+  const visibleCategories = DEFAULT_CATEGORIES.filter((c) => type === 'all' || c.type === type);
 
   const handleApply = () => {
     dispatch(setSearchKeyword(keyword.trim()));
@@ -51,7 +52,6 @@ export const SearchFilterScreen: React.FC<Props> = ({ navigation }) => {
       <Card style={styles.card} mode="elevated">
         <Card.Title title={t.common.filter} />
         <Card.Content style={styles.form}>
-          {/* Keyword Search */}
           <TextInput
             label={t.common.search}
             placeholder={t.transactions.searchPlaceholder}
@@ -61,13 +61,21 @@ export const SearchFilterScreen: React.FC<Props> = ({ navigation }) => {
             style={styles.input}
           />
 
-          {/* Type Filter */}
           <Text variant="labelLarge" style={styles.sectionLabel}>
             {t.transactions.type}:
           </Text>
           <SegmentedButtons
             value={type}
-            onValueChange={(val) => setType(val as 'all' | 'expense' | 'income')}
+            onValueChange={(val) => {
+              const nextType = val as 'all' | 'expense' | 'income';
+              setType(nextType);
+              if (nextType !== 'all' && selectedCat) {
+                const found = DEFAULT_CATEGORIES.find((c) => c.id === selectedCat);
+                if (found && found.type !== nextType) {
+                  setSelectedCat(null);
+                }
+              }
+            }}
             buttons={[
               { value: 'all', label: t.common.all },
               { value: 'expense', label: t.transactions.filterExpense },
@@ -75,7 +83,6 @@ export const SearchFilterScreen: React.FC<Props> = ({ navigation }) => {
             ]}
           />
 
-          {/* Category Filter */}
           <Text variant="labelLarge" style={styles.sectionLabel}>
             {t.transactions.category}:
           </Text>
@@ -87,23 +94,22 @@ export const SearchFilterScreen: React.FC<Props> = ({ navigation }) => {
             >
               {t.common.all}
             </Chip>
-            {CATEGORIES.map((cat) => (
+            {visibleCategories.map((cat) => (
               <Chip
-                key={cat}
-                selected={selectedCat === cat}
-                onPress={() => setSelectedCat(cat)}
-                style={[styles.chip, selectedCat === cat ? styles.selectedChip : undefined]}
+                key={cat.id}
+                selected={selectedCat === cat.id}
+                onPress={() => setSelectedCat(cat.id)}
+                style={[styles.chip, selectedCat === cat.id ? styles.selectedChip : undefined]}
               >
-                {t.categories[cat as keyof typeof t.categories] || cat}
+                {getCategoryDisplayName(cat.id, t.categories)}
               </Chip>
             ))}
           </View>
 
-          {/* Action Buttons */}
           <View style={styles.actionRow}>
             <Button
               mode="contained"
-              icon={({ size, color }) => <Check size={size} color={color} />}
+              icon={renderCheckIcon}
               onPress={handleApply}
               style={styles.applyBtn}
             >
@@ -111,7 +117,7 @@ export const SearchFilterScreen: React.FC<Props> = ({ navigation }) => {
             </Button>
             <Button
               mode="outlined"
-              icon={({ size, color }) => <RotateCcw size={size} color={color} />}
+              icon={renderResetIcon}
               onPress={handleReset}
               style={styles.resetBtn}
             >

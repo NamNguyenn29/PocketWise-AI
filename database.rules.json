@@ -11,22 +11,27 @@
         },
         "transactions": {
           "$transactionId": {
-            ".validate": "newData.hasChildren(['type', 'amount', 'categoryId', 'transactionDate'])"
+            ".validate": "newData.hasChildren(['type', 'amount', 'categoryId', 'transactionDate']) && newData.child('amount').isNumber() && newData.child('amount').val() > 0"
           }
         },
         "monthlyIncomes": {
           "$monthId": {
-            ".validate": "newData.hasChildren(['amount'])"
+            ".validate": "newData.hasChildren(['amount']) && newData.child('amount').isNumber() && newData.child('amount').val() >= 0"
           }
         },
         "receipts": {
           "$receiptId": {
-            ".validate": "newData.hasChildren(['currency', 'total'])"
+            ".validate": "newData.hasChildren(['currency', 'total']) && newData.child('total').isNumber() && newData.child('total').val() >= 0"
           }
         },
         "budgets": {
           "$budgetId": {
-            ".validate": "newData.hasChildren(['month', 'categoryId', 'limitAmount'])"
+            ".validate": "newData.hasChildren(['month', 'categoryId', 'limitAmount']) && newData.child('limitAmount').isNumber() && newData.child('limitAmount').val() > 0"
+          }
+        },
+        "notifications": {
+          "$notificationId": {
+            ".validate": "newData.hasChildren(['id', 'uid', 'type', 'title', 'message', 'timestamp'])"
           }
         }
       }

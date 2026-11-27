@@ -3,6 +3,7 @@ import { Budget } from '../../domain/entities/budget';
 import { getBudgetRepository } from '../../data/repositories/budget.factory';
 import { getSyncQueue, getRemoteDatabase } from '../../data/repositories/sync.factory';
 import { triggerSync } from '../sync/syncSlice';
+import { normalizeCategoryId } from '../../domain/constants/categories';
 
 export type BudgetState = {
   items: Budget[];
@@ -22,18 +23,30 @@ export const fetchBudgets = createAsyncThunk(
     try {
       const repo = getBudgetRepository();
       let items = await repo.getBudgets(uid, month);
+      const localMap = new Map(items.map((b) => [b.id, b]));
 
-      // On load, reconcile with remote Realtime Database if accessible
       try {
         const remoteDb = getRemoteDatabase();
         const remoteMap = await remoteDb.get<Record<string, Budget>>(`/users/${uid}/budgets`);
         if (remoteMap) {
+          let changed = false;
           for (const b of Object.values(remoteMap)) {
             if (b && b.id && b.month === month) {
-              await repo.saveBudget(uid, b);
+              const localBudget = localMap.get(b.id);
+              const remoteUpdated = b.updatedAt || b.createdAt || '';
+              const localUpdated = localBudget?.updatedAt || localBudget?.createdAt || '';
+              if (!localBudget || remoteUpdated >= localUpdated) {
+                await repo.saveBudget(uid, {
+                  ...b,
+                  categoryId: normalizeCategoryId(b.categoryId),
+                });
+                changed = true;
+              }
             }
           }
-          items = await repo.getBudgets(uid, month);
+          if (changed) {
+            items = await repo.getBudgets(uid, month);
+          }
         }
       } catch {
         // Offline-first
@@ -51,25 +64,29 @@ export const saveBudget = createAsyncThunk(
   'budgets/save',
   async ({ uid, budget }: { uid: string; budget: Budget }, { dispatch, rejectWithValue }) => {
     try {
+      const normalizedBudget: Budget = {
+        ...budget,
+        categoryId: normalizeCategoryId(budget.categoryId),
+        updatedAt: new Date().toISOString(),
+      };
       const repo = getBudgetRepository();
-      await repo.saveBudget(uid, budget);
+      await repo.saveBudget(uid, normalizedBudget);
 
-      // Enqueue to SyncQueue and trigger sync to Firebase RTDB
       try {
         const syncQueue = getSyncQueue();
         await syncQueue.enqueue({
           uid,
           entityType: 'budget',
-          entityId: budget.id,
+          entityId: normalizedBudget.id,
           action: 'upsert',
-          payload: budget,
+          payload: normalizedBudget,
         });
         dispatch(triggerSync(uid));
       } catch (syncErr) {
         console.warn('Sync enqueue failed (offline):', syncErr);
       }
 
-      return budget;
+      return normalizedBudget;
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Không lưu được ngân sách.';
       return rejectWithValue(message);
@@ -80,7 +97,13 @@ export const saveBudget = createAsyncThunk(
 export const budgetSlice = createSlice({
   name: 'budgets',
   initialState,
-  reducers: {},
+  reducers: {
+    clearBudgets: (state) => {
+      state.items = [];
+      state.isLoading = false;
+      state.error = null;
+    },
+  },
   extraReducers: (builder) => {
     builder.addCase(fetchBudgets.pending, (state) => {
       state.isLoading = true;
@@ -106,5 +129,7 @@ export const budgetSlice = createSlice({
     });
   },
 });
+
+export const { clearBudgets } = budgetSlice.actions;
 
 export default budgetSlice.reducer;

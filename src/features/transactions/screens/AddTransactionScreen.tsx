@@ -2,26 +2,28 @@ import React, { useState } from 'react';
 import { StyleSheet, View, ScrollView } from 'react-native';
 import { Card, Text, Button, TextInput, SegmentedButtons, Chip } from 'react-native-paper';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { Check } from 'lucide-react-native';
 import { AppStackParamList } from '../../../navigation/types';
 import { useAppDispatch, useAppSelector } from '../../../app/store';
 import { saveTransaction } from '../transactionSlice';
 import { Transaction } from '../../../domain/entities/transaction';
+import { DEFAULT_CATEGORIES, getCategoryDisplayName } from '../../../domain/constants/categories';
 import { useI18n } from '../../../i18n/useI18n';
 import { colors, spacing, borderRadius } from '../../../theme/tokens';
-import { Check } from 'lucide-react-native';
 
 type Props = NativeStackScreenProps<AppStackParamList, 'AddTransaction'>;
 
-const CATEGORIES = [
-  { id: 'cat_food', labelKey: 'cat_food' },
-  { id: 'cat_transport', labelKey: 'cat_transport' },
-  { id: 'cat_shopping', labelKey: 'cat_shopping' },
-  { id: 'cat_housing', labelKey: 'cat_housing' },
-  { id: 'cat_health', labelKey: 'cat_health' },
-  { id: 'cat_entertainment', labelKey: 'cat_entertainment' },
-  { id: 'cat_education', labelKey: 'cat_education' },
-  { id: 'cat_other', labelKey: 'cat_other' },
-];
+const renderCheckIcon = ({ size, color }: { size: number; color: string }) => (
+  <Check size={size} color={color} />
+);
+
+const getLocalTodayIso = (): string => {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+};
 
 export const AddTransactionScreen: React.FC<Props> = ({ navigation }) => {
   const dispatch = useAppDispatch();
@@ -31,10 +33,21 @@ export const AddTransactionScreen: React.FC<Props> = ({ navigation }) => {
   const [type, setType] = useState<'expense' | 'income'>('expense');
   const [amount, setAmount] = useState('');
   const [merchantName, setMerchantName] = useState('');
-  const [date, setDate] = useState(new Date().toISOString().substring(0, 10));
+  const [date, setDate] = useState(getLocalTodayIso());
   const [categoryId, setCategoryId] = useState('cat_food');
   const [note, setNote] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const categoriesForType = DEFAULT_CATEGORIES.filter((c) => c.type === type);
+
+  const handleTypeChange = (val: string) => {
+    const nextType = val as 'expense' | 'income';
+    setType(nextType);
+    const firstCat = DEFAULT_CATEGORIES.find((c) => c.type === nextType);
+    if (firstCat) {
+      setCategoryId(firstCat.id);
+    }
+  };
 
   const handleSave = async () => {
     const parsedAmount = parseInt(amount.replace(/[.,\s]/g, ''), 10);
@@ -42,21 +55,28 @@ export const AddTransactionScreen: React.FC<Props> = ({ navigation }) => {
       setErrorMsg('Vui lòng nhập số tiền hợp lệ (> 0).');
       return;
     }
-    if (!auth.uid) return;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date.trim())) {
+      setErrorMsg('Định dạng ngày phải là YYYY-MM-DD.');
+      return;
+    }
+    if (!auth.uid) {
+      return;
+    }
 
     setErrorMsg(null);
+    const nowIso = new Date().toISOString();
     const newTx: Transaction = {
       id: `tx_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
       uid: auth.uid,
       amount: parsedAmount,
       categoryId,
-      transactionDate: date,
+      transactionDate: date.trim(),
       type,
       merchantName: merchantName.trim() || undefined,
       note: note.trim() || undefined,
       source: 'manual',
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
+      createdAt: nowIso,
+      updatedAt: nowIso,
     };
     await dispatch(saveTransaction(newTx));
     navigation.goBack();
@@ -69,17 +89,17 @@ export const AddTransactionScreen: React.FC<Props> = ({ navigation }) => {
         <Card.Content style={styles.form}>
           <SegmentedButtons
             value={type}
-            onValueChange={(val) => setType(val as 'expense' | 'income')}
+            onValueChange={handleTypeChange}
             buttons={[
               {
                 value: 'expense',
                 label: t.transactions.filterExpense,
-                style: type === 'expense' ? { backgroundColor: colors.errorContainer } : undefined,
+                style: type === 'expense' ? styles.expenseSegment : undefined,
               },
               {
                 value: 'income',
                 label: t.transactions.filterIncome,
-                style: type === 'income' ? { backgroundColor: colors.primaryContainer } : undefined,
+                style: type === 'income' ? styles.incomeSegment : undefined,
               },
             ]}
           />
@@ -94,7 +114,7 @@ export const AddTransactionScreen: React.FC<Props> = ({ navigation }) => {
             keyboardType="numeric"
             mode="outlined"
             placeholder="50,000"
-            error={!!errorMsg}
+            error={Boolean(errorMsg)}
             style={styles.input}
           />
           {errorMsg ? <Text style={styles.errorText}>{errorMsg}</Text> : null}
@@ -120,14 +140,14 @@ export const AddTransactionScreen: React.FC<Props> = ({ navigation }) => {
             {t.transactions.category}:
           </Text>
           <View style={styles.chipGrid}>
-            {CATEGORIES.map((c) => (
+            {categoriesForType.map((c) => (
               <Chip
                 key={c.id}
                 selected={categoryId === c.id}
                 onPress={() => setCategoryId(c.id)}
                 style={[styles.chip, categoryId === c.id ? styles.selectedChip : undefined]}
               >
-                {t.categories[c.labelKey as keyof typeof t.categories] || c.id}
+                {getCategoryDisplayName(c.id, t.categories)}
               </Chip>
             ))}
           </View>
@@ -144,7 +164,7 @@ export const AddTransactionScreen: React.FC<Props> = ({ navigation }) => {
 
           <Button
             mode="contained"
-            icon={({ size, color }) => <Check size={size} color={color} />}
+            icon={renderCheckIcon}
             onPress={handleSave}
             style={styles.saveBtn}
             contentStyle={styles.btnContent}
@@ -173,6 +193,12 @@ const styles = StyleSheet.create({
   form: {
     gap: spacing.md,
     marginTop: spacing.xs,
+  },
+  expenseSegment: {
+    backgroundColor: colors.errorContainer,
+  },
+  incomeSegment: {
+    backgroundColor: colors.primaryContainer,
   },
   input: {
     backgroundColor: colors.surface,

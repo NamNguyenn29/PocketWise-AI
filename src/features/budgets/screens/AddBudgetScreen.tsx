@@ -2,32 +2,28 @@ import React, { useState } from 'react';
 import { StyleSheet, View, ScrollView } from 'react-native';
 import { Card, Text, Button, TextInput, Chip, HelperText } from 'react-native-paper';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { Check } from 'lucide-react-native';
 import { AppStackParamList } from '../../../navigation/types';
 import { useAppDispatch, useAppSelector } from '../../../app/store';
 import { saveBudget } from '../budgetSlice';
+import { DEFAULT_CATEGORIES, getCategoryDisplayName } from '../../../domain/constants/categories';
 import { useI18n } from '../../../i18n/useI18n';
 import { colors, spacing, borderRadius } from '../../../theme/tokens';
-import { Check } from 'lucide-react-native';
 
 type Props = NativeStackScreenProps<AppStackParamList, 'AddBudget'>;
 
-const CATEGORIES = [
-  'cat_food',
-  'cat_transport',
-  'cat_shopping',
-  'cat_housing',
-  'cat_health',
-  'cat_entertainment',
-  'cat_education',
-  'cat_other',
-];
+const renderCheckIcon = ({ size, color }: { size: number; color: string }) => (
+  <Check size={size} color={color} />
+);
+
+const EXPENSE_CATEGORIES = DEFAULT_CATEGORIES.filter((c) => c.type === 'expense');
 
 export const AddBudgetScreen: React.FC<Props> = ({ navigation }) => {
   const dispatch = useAppDispatch();
   const { t } = useI18n();
   const auth = useAppSelector((state) => state.auth);
+  const selectedMonth = useAppSelector((state) => state.income.selectedMonth);
 
-  const currentMonth = new Date().toISOString().substring(0, 7);
   const [selectedCat, setSelectedCat] = useState('cat_food');
   const [limit, setLimit] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -38,19 +34,22 @@ export const AddBudgetScreen: React.FC<Props> = ({ navigation }) => {
       setErrorMsg('Vui lòng nhập số tiền hạn mức hợp lệ (> 0).');
       return;
     }
-    if (!auth.uid) return;
+    if (!auth.uid) {
+      return;
+    }
 
     setErrorMsg(null);
+    const nowIso = new Date().toISOString();
     await dispatch(
       saveBudget({
         uid: auth.uid,
         budget: {
-          id: `bgt_${currentMonth}_${selectedCat}`,
-          month: currentMonth,
+          id: `bgt_${selectedMonth}_${selectedCat}`,
+          month: selectedMonth,
           categoryId: selectedCat,
           limitAmount: parsed,
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString(),
+          createdAt: nowIso,
+          updatedAt: nowIso,
         },
       })
     );
@@ -60,20 +59,20 @@ export const AddBudgetScreen: React.FC<Props> = ({ navigation }) => {
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
       <Card style={styles.card} mode="elevated">
-        <Card.Title title={t.budget.addTitle} />
+        <Card.Title title={`${t.budget.addTitle} (${selectedMonth})`} />
         <Card.Content style={styles.form}>
           <Text variant="labelLarge" style={styles.label}>
             {t.transactions.category}:
           </Text>
           <View style={styles.chipGrid}>
-            {CATEGORIES.map((cat) => (
+            {EXPENSE_CATEGORIES.map((cat) => (
               <Chip
-                key={cat}
-                selected={selectedCat === cat}
-                onPress={() => setSelectedCat(cat)}
-                style={[styles.chip, selectedCat === cat ? styles.selectedChip : undefined]}
+                key={cat.id}
+                selected={selectedCat === cat.id}
+                onPress={() => setSelectedCat(cat.id)}
+                style={[styles.chip, selectedCat === cat.id ? styles.selectedChip : undefined]}
               >
-                {t.categories[cat as keyof typeof t.categories] || cat}
+                {getCategoryDisplayName(cat.id, t.categories)}
               </Chip>
             ))}
           </View>
@@ -94,7 +93,7 @@ export const AddBudgetScreen: React.FC<Props> = ({ navigation }) => {
 
           <Button
             mode="contained"
-            icon={({ size, color }) => <Check size={size} color={color} />}
+            icon={renderCheckIcon}
             onPress={handleSave}
             style={styles.saveBtn}
             contentStyle={styles.btnContent}

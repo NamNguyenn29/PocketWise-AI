@@ -1,13 +1,15 @@
 import { configureStore } from '@reduxjs/toolkit';
 import authReducer, {
   signInUser,
+  signInWithGoogleUser,
   signUpUser,
   signOutUser,
+  updateUserProfile,
+  requestPasswordReset,
   clearCredentials,
   clearError,
 } from '../src/features/auth/authSlice';
-import { MockAuthRepository } from '../src/data/local/mockAuth.repository';
-import { MockUserProfileRepository } from '../src/data/local/mockUserProfile.repository';
+import { MockAuthRepository, MockUserProfileRepository } from './testDoubles';
 import {
   setAuthRepository,
   setUserProfileRepository,
@@ -112,5 +114,67 @@ describe('Auth & Profile Integration (Phase 1)', () => {
     store.dispatch(clearCredentials());
     store.dispatch(clearError());
     expect(store.getState().auth.error).toBeNull();
+  });
+
+  it('updates user profile displayName and phoneNumber and persists to repository', async () => {
+    const store = createTestStore();
+    await store.dispatch(
+      signInUser({ email: 'demo@pocketwise.ai', password: 'password123' })
+    );
+    const current = store.getState().auth;
+    await store.dispatch(
+      updateUserProfile({
+        uid: current.uid!,
+        email: current.email,
+        displayName: 'Nguyễn Minh Nam',
+        phoneNumber: '0909123456',
+        existingProfile: current.profile,
+      })
+    );
+
+    const updated = store.getState().auth;
+    expect(updated.displayName).toBe('Nguyễn Minh Nam');
+    expect(updated.profile?.phoneNumber).toBe('0909123456');
+
+    const storedProfile = await mockProfile.getProfile('user-demo-001');
+    expect(storedProfile?.displayName).toBe('Nguyễn Minh Nam');
+    expect(storedProfile?.phoneNumber).toBe('0909123456');
+  });
+
+  it('sends password reset for registered email and surfaces error for unknown email', async () => {
+    const store = createTestStore();
+    const okRes = await store.dispatch(requestPasswordReset('demo@pocketwise.ai'));
+    expect(requestPasswordReset.fulfilled.match(okRes)).toBe(true);
+
+    const failRes = await store.dispatch(requestPasswordReset('unknown@pocketwise.ai'));
+    expect(requestPasswordReset.rejected.match(failRes)).toBe(true);
+    expect(store.getState().auth.error).toContain('Không tìm thấy tài khoản');
+  });
+
+  it('signs in with Google account and initializes VND user profile', async () => {
+    const store = createTestStore();
+    await store.dispatch(signInWithGoogleUser());
+
+    const state = store.getState().auth;
+    expect(state.isAuthenticated).toBe(true);
+    expect(state.uid).toBe('google-uid-001');
+    expect(state.email).toBe('google.user@gmail.com');
+    expect(state.displayName).toBe('Google PocketWise User');
+    expect(state.profile?.currency).toBe('VND');
+    expect(state.error).toBeNull();
+
+    const savedProfile = await mockProfile.getProfile('google-uid-001');
+    expect(savedProfile?.email).toBe('google.user@gmail.com');
+  });
+
+  it('gracefully ignores user-cancelled Google sign-in without displaying error banner', async () => {
+    mockAuth.setGoogleOutcome(null, true);
+    const store = createTestStore();
+
+    await store.dispatch(signInWithGoogleUser());
+    const state = store.getState().auth;
+    expect(state.isAuthenticated).toBe(false);
+    expect(state.isGoogleLoading).toBe(false);
+    expect(state.error).toBeNull();
   });
 });

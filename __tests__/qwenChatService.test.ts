@@ -1,4 +1,4 @@
-import { QwenChatService, ChatMessage } from '../src/ai/assistant/qwenChatService';
+import { QwenChatService } from '../src/ai/assistant/qwenChatService';
 import { Transaction } from '../src/domain/entities/transaction';
 import { MonthlyIncome } from '../src/domain/entities/income';
 import { Budget } from '../src/domain/entities/budget';
@@ -65,7 +65,7 @@ describe('QwenChatService (Qwen 2.5 Conversational Assistant)', () => {
 
     expect(res.replyText).toContain('Qwen 2.5');
     expect(res.replyText).toContain('PocketWise AI');
-    expect(res.modelBadge).toContain('Qwen 2.5');
+    expect(res.modelBadge).toContain('On-Device');
     expect(res.suggestions.length).toBeGreaterThan(0);
   });
 

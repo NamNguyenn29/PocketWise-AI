@@ -10,7 +10,6 @@ import {
 } from 'react-native-image-picker';
 import { useAppDispatch, useAppSelector } from '../../../app/store';
 import { scanAndExtractReceipt, confirmReceipt, clearActiveDraft } from '../receiptSlice';
-import { saveTransaction } from '../../transactions/transactionSlice';
 import { ReceiptReviewModal } from '../components/ReceiptReviewModal';
 import { colors, spacing, borderRadius } from '../../../theme/tokens';
 
@@ -20,6 +19,10 @@ const renderCameraIcon = ({ size, color }: { size: number; color: string }) => (
 
 const renderGalleryIcon = ({ size, color }: { size: number; color: string }) => (
   <ImageIcon size={size} color={color} />
+);
+
+const renderReceiptHistoryIcon = ({ size, color }: { size: number; color: string }) => (
+  <ReceiptText size={size} color={color} />
 );
 
 export const ScanScreen: React.FC = () => {
@@ -34,7 +37,6 @@ export const ScanScreen: React.FC = () => {
   const [pickerError, setPickerError] = useState<string | null>(null);
 
   const handleImagePickerResult = async (response: ImagePickerResponse) => {
-    // 1. If user cancelled the picker without selecting an image, exit immediately
     if (response.didCancel) {
       return;
     }
@@ -52,7 +54,6 @@ export const ScanScreen: React.FC = () => {
     setPickerError(null);
     setSelectedImageUri(asset.uri);
 
-    // 2. Perform on-device OCR and extraction
     const resultAction = await dispatch(
       scanAndExtractReceipt({ uid: auth.uid, imageUri: asset.uri })
     );
@@ -139,7 +140,6 @@ export const ScanScreen: React.FC = () => {
     );
 
     if (confirmReceipt.fulfilled.match(action)) {
-      dispatch(saveTransaction(action.payload.transaction));
       setIsReviewVisible(false);
       setSelectedImageUri(null);
     }
@@ -212,15 +212,14 @@ export const ScanScreen: React.FC = () => {
 
         <Button
           mode="text"
-          icon={({ size, color }) => <ReceiptText size={size} color={color} />}
+          icon={renderReceiptHistoryIcon}
           onPress={() => navigation.navigate('ReceiptHistory')}
-          style={{ marginTop: spacing.xs }}
+          style={styles.historyBtn}
         >
           Lịch sử hóa đơn đã quét
         </Button>
       </View>
 
-      {/* Review & Confirmation Modal */}
       <ReceiptReviewModal
         visible={isReviewVisible}
         draft={activeDraft}
@@ -308,6 +307,9 @@ const styles = StyleSheet.create({
   secondaryBtn: {
     borderRadius: borderRadius.md,
     borderColor: colors.primary,
+  },
+  historyBtn: {
+    marginTop: spacing.xs,
   },
   btnContent: {
     paddingVertical: spacing.xs,

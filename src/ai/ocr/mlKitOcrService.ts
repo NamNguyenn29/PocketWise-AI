@@ -10,7 +10,33 @@ export class MlKitOcrService implements IOcrService {
         TextRecognitionScript.LATIN
       );
 
-      const enhancedFullText = VietnameseOcrEnhancer.enhance(result.text || '');
+      const allLines: {
+        text: string;
+        boundingBox?: { x: number; y: number; width: number; height: number };
+      }[] = [];
+
+      for (const block of result.blocks || []) {
+        for (const line of block.lines || []) {
+          allLines.push({
+            text: line.text,
+            boundingBox: line.frame
+              ? {
+                  x: line.frame.left,
+                  y: line.frame.top,
+                  width: line.frame.width,
+                  height: line.frame.height,
+                }
+              : undefined,
+          });
+        }
+      }
+
+      let rawText = result.text || '';
+      if (allLines.length > 0 && allLines.some((l) => l.boundingBox !== undefined)) {
+        rawText = VietnameseOcrEnhancer.reconstructColumnarLayout(allLines);
+      }
+
+      const enhancedFullText = VietnameseOcrEnhancer.enhance(rawText);
 
       const blocks = (result.blocks || []).map((b) => ({
         text: VietnameseOcrEnhancer.enhance(b.text || ''),

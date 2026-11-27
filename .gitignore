@@ -33,6 +33,8 @@ local.properties
 .cxx/
 *.keystore
 !debug.keystore
+*.apk
+*.aab
 .kotlin/
 android/app/src/main/assets/
 

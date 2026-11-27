@@ -2,15 +2,20 @@ import React, { useEffect } from 'react';
 import { StyleSheet, View, ScrollView } from 'react-native';
 import { Card, Text, Button, ProgressBar, Surface } from 'react-native-paper';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { Plus, PiggyBank, AlertTriangle, CheckCircle2 } from 'lucide-react-native';
 import { AppStackParamList } from '../../../navigation/types';
 import { useAppDispatch, useAppSelector } from '../../../app/store';
 import { fetchBudgets } from '../budgetSlice';
+import { getCategoryDisplayName, normalizeCategoryId } from '../../../domain/constants/categories';
 import { formatVND } from '../../../shared/utils/currency';
 import { useI18n } from '../../../i18n/useI18n';
 import { colors, spacing, borderRadius } from '../../../theme/tokens';
-import { Plus, PiggyBank, AlertTriangle, CheckCircle2 } from 'lucide-react-native';
 
 type Props = NativeStackScreenProps<AppStackParamList, 'Budget'>;
+
+const renderPlusIcon = ({ size, color }: { size: number; color: string }) => (
+  <Plus size={size} color={color} />
+);
 
 export const BudgetScreen: React.FC<Props> = ({ navigation }) => {
   const dispatch = useAppDispatch();
@@ -18,18 +23,16 @@ export const BudgetScreen: React.FC<Props> = ({ navigation }) => {
   const auth = useAppSelector((state) => state.auth);
   const budgets = useAppSelector((state) => state.budgets.items);
   const transactions = useAppSelector((state) => state.transactions.items);
-
-  const currentMonth = new Date().toISOString().substring(0, 7);
+  const selectedMonth = useAppSelector((state) => state.income.selectedMonth);
 
   useEffect(() => {
     if (auth.uid) {
-      dispatch(fetchBudgets({ uid: auth.uid, month: currentMonth }));
+      dispatch(fetchBudgets({ uid: auth.uid, month: selectedMonth }));
     }
-  }, [dispatch, auth.uid, currentMonth]);
+  }, [dispatch, auth.uid, selectedMonth]);
 
-  // Compute spent amount per budget category
   const activeTxs = transactions.filter(
-    (t) => !t.deletedAt && t.type === 'expense' && t.transactionDate.startsWith(currentMonth)
+    (tx) => !tx.deletedAt && tx.type === 'expense' && tx.transactionDate.startsWith(selectedMonth)
   );
 
   return (
@@ -39,7 +42,7 @@ export const BudgetScreen: React.FC<Props> = ({ navigation }) => {
           <PiggyBank size={32} color={colors.primary} />
           <View style={styles.headerText}>
             <Text variant="titleMedium" style={styles.headerTitle}>
-              {t.budget.title} ({currentMonth})
+              {t.budget.title} ({selectedMonth})
             </Text>
             <Text variant="bodySmall" style={styles.headerSub}>
               {language === 'vi'
@@ -50,7 +53,6 @@ export const BudgetScreen: React.FC<Props> = ({ navigation }) => {
         </Card.Content>
       </Card>
 
-      {/* Budget Items */}
       {budgets.length === 0 ? (
         <Card style={styles.emptyCard} mode="outlined">
           <Card.Content style={styles.emptyContent}>
@@ -61,7 +63,7 @@ export const BudgetScreen: React.FC<Props> = ({ navigation }) => {
             </Text>
             <Button
               mode="contained"
-              icon={({ size, color }) => <Plus size={size} color={color} />}
+              icon={renderPlusIcon}
               onPress={() => navigation.navigate('AddBudget')}
               style={styles.addBtn}
             >
@@ -72,8 +74,9 @@ export const BudgetScreen: React.FC<Props> = ({ navigation }) => {
       ) : (
         <View style={styles.budgetList}>
           {budgets.map((b) => {
+            const normalizedBudgetCat = normalizeCategoryId(b.categoryId);
             const spent = activeTxs
-              .filter((tx) => tx.categoryId === b.categoryId)
+              .filter((tx) => normalizeCategoryId(tx.categoryId) === normalizedBudgetCat)
               .reduce((sum, tx) => sum + tx.amount, 0);
 
             const ratio = b.limitAmount > 0 ? Math.min(1, spent / b.limitAmount) : 0;
@@ -84,7 +87,7 @@ export const BudgetScreen: React.FC<Props> = ({ navigation }) => {
               <Surface key={b.id} style={styles.budgetItem} elevation={1}>
                 <View style={styles.budgetTopRow}>
                   <Text variant="titleMedium" style={styles.categoryName}>
-                    {t.categories[b.categoryId as keyof typeof t.categories] || b.categoryId}
+                    {getCategoryDisplayName(b.categoryId, t.categories)}
                   </Text>
                   <View style={styles.statusBadge}>
                     {isOver ? (
@@ -94,9 +97,13 @@ export const BudgetScreen: React.FC<Props> = ({ navigation }) => {
                     )}
                     <Text
                       variant="labelSmall"
-                      style={{ color: isOver ? colors.error : colors.success, fontWeight: '600' }}
+                      style={isOver ? styles.statusTextOver : styles.statusTextSafe}
                     >
-                      {isOver ? t.budget.statusOver : isNear ? t.budget.statusWarning : t.budget.statusGood}
+                      {isOver
+                        ? t.budget.statusOver
+                        : isNear
+                        ? t.budget.statusWarning
+                        : t.budget.statusGood}
                     </Text>
                   </View>
                 </View>
@@ -127,7 +134,7 @@ export const BudgetScreen: React.FC<Props> = ({ navigation }) => {
       {budgets.length > 0 && (
         <Button
           mode="contained"
-          icon={({ size, color }) => <Plus size={size} color={color} />}
+          icon={renderPlusIcon}
           onPress={() => navigation.navigate('AddBudget')}
           style={styles.floatingAddBtn}
         >
@@ -206,6 +213,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
+  },
+  statusTextOver: {
+    color: colors.error,
+    fontWeight: '600',
+  },
+  statusTextSafe: {
+    color: colors.success,
+    fontWeight: '600',
   },
   progressBar: {
     height: 8,

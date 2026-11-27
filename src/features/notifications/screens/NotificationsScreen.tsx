@@ -1,19 +1,7 @@
 import React, { useEffect } from 'react';
 import { StyleSheet, View, ScrollView, TouchableOpacity } from 'react-native';
-import { Card, Text, Button, Surface, ActivityIndicator, IconButton } from 'react-native-paper';
+import { Card, Text, Button, Surface, ActivityIndicator } from 'react-native-paper';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { AppStackParamList } from '../../../navigation/types';
-import { useI18n } from '../../../i18n/useI18n';
-import { useAppDispatch, useAppSelector } from '../../../app/store';
-import {
-  fetchNotifications,
-  markNotificationRead,
-  markAllNotificationsRead,
-  deleteNotification,
-  clearAllNotifications,
-} from '../notificationSlice';
-import { AppNotification, NotificationType } from '../../../domain/entities/notification';
-import { colors, spacing, borderRadius } from '../../../theme/tokens';
 import {
   Bell,
   BellOff,
@@ -27,31 +15,53 @@ import {
   Trash2,
   CheckCheck,
 } from 'lucide-react-native';
+import { AppStackParamList } from '../../../navigation/types';
+import { useI18n } from '../../../i18n/useI18n';
+import { useAppDispatch, useAppSelector } from '../../../app/store';
+import {
+  fetchNotifications,
+  markNotificationRead,
+  markAllNotificationsRead,
+  deleteNotification,
+  clearAllNotifications,
+} from '../notificationSlice';
+import { AppNotification, NotificationType } from '../../../domain/entities/notification';
+import { colors, spacing, borderRadius } from '../../../theme/tokens';
 
 type Props = NativeStackScreenProps<AppStackParamList, 'Notifications'>;
+
+const renderCheckCheckIcon = ({ size, color }: { size: number; color: string }) => (
+  <CheckCheck size={size} color={color} />
+);
+
+const renderTrashIcon = ({ size, color }: { size: number; color: string }) => (
+  <Trash2 size={size} color={color} />
+);
 
 function getNotificationIcon(type: NotificationType) {
   switch (type) {
     case 'budget_exceeded':
-      return { icon: AlertTriangle, color: colors.error, bg: '#FFEBEE' };
+      return { icon: AlertTriangle, color: colors.error, bg: colors.errorContainer };
     case 'budget_warning':
-      return { icon: AlertCircle, color: colors.warning, bg: '#FFF8E1' };
+      return { icon: AlertCircle, color: colors.warning, bg: colors.secondaryContainer };
     case 'receipt_scanned':
       return { icon: Receipt, color: colors.primary, bg: colors.primaryContainer };
     case 'transaction_added':
       return { icon: Wallet, color: colors.secondary, bg: colors.surfaceVariant };
     case 'income_reminder':
-      return { icon: TrendingUp, color: '#00897B', bg: '#E0F2F1' };
+      return { icon: TrendingUp, color: colors.primary, bg: colors.primaryContainer };
     case 'ai_insight':
-      return { icon: Sparkles, color: '#7B1FA2', bg: '#F3E5F5' };
+      return { icon: Sparkles, color: colors.tertiary, bg: colors.tertiaryContainer };
     case 'sync_success':
     default:
-      return { icon: CheckCircle2, color: colors.success, bg: '#E8F5E9' };
+      return { icon: CheckCircle2, color: colors.success, bg: colors.primaryContainer };
   }
 }
 
 function formatRelativeTime(isoString: string, language: 'vi' | 'en'): string {
-  if (!isoString) return '';
+  if (!isoString) {
+    return '';
+  }
   const date = new Date(isoString);
   const now = new Date();
   const diffMs = now.getTime() - date.getTime();
@@ -59,11 +69,21 @@ function formatRelativeTime(isoString: string, language: 'vi' | 'en'): string {
   const diffHours = Math.floor(diffMs / (1000 * 60 * 60));
   const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
 
-  if (diffMins < 2) return language === 'vi' ? 'Vừa xong' : 'Just now';
-  if (diffMins < 60) return language === 'vi' ? `${diffMins} phút trước` : `${diffMins}m ago`;
-  if (diffHours < 24) return language === 'vi' ? `${diffHours} giờ trước` : `${diffHours}h ago`;
-  if (diffDays === 1) return language === 'vi' ? 'Hôm qua' : 'Yesterday';
-  if (diffDays < 7) return language === 'vi' ? `${diffDays} ngày trước` : `${diffDays}d ago`;
+  if (diffMins < 2) {
+    return language === 'vi' ? 'Vừa xong' : 'Just now';
+  }
+  if (diffMins < 60) {
+    return language === 'vi' ? `${diffMins} phút trước` : `${diffMins}m ago`;
+  }
+  if (diffHours < 24) {
+    return language === 'vi' ? `${diffHours} giờ trước` : `${diffHours}h ago`;
+  }
+  if (diffDays === 1) {
+    return language === 'vi' ? 'Hôm qua' : 'Yesterday';
+  }
+  if (diffDays < 7) {
+    return language === 'vi' ? `${diffDays} ngày trước` : `${diffDays}d ago`;
+  }
 
   const day = String(date.getDate()).padStart(2, '0');
   const month = String(date.getMonth() + 1).padStart(2, '0');
@@ -109,13 +129,12 @@ export const NotificationsScreen: React.FC<Props> = () => {
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      {/* Header Banner */}
       <Card style={styles.headerCard} mode="elevated">
         <Card.Content style={styles.headerRow}>
           <View style={styles.headerIconBox}>
             <Bell size={26} color={colors.primary} />
           </View>
-          <View style={{ flex: 1 }}>
+          <View style={styles.headerTextCol}>
             <Text variant="titleMedium" style={styles.headerTitle}>
               {t.notifications.title}
             </Text>
@@ -130,7 +149,6 @@ export const NotificationsScreen: React.FC<Props> = () => {
         </Card.Content>
       </Card>
 
-      {/* Action Buttons Row */}
       {items.length > 0 && (
         <View style={styles.actionRow}>
           {unreadCount > 0 && (
@@ -138,7 +156,7 @@ export const NotificationsScreen: React.FC<Props> = () => {
               mode="text"
               compact
               onPress={handleMarkAllRead}
-              icon={({ size, color }) => <CheckCheck size={size} color={color} />}
+              icon={renderCheckCheckIcon}
               textColor={colors.primary}
             >
               {t.notifications.markAllRead}
@@ -148,23 +166,21 @@ export const NotificationsScreen: React.FC<Props> = () => {
             mode="text"
             compact
             onPress={handleClearAll}
-            icon={({ size, color }) => <Trash2 size={size} color={color} />}
+            icon={renderTrashIcon}
             textColor={colors.error}
-            style={{ marginLeft: 'auto' }}
+            style={styles.clearAllBtn}
           >
             {language === 'vi' ? 'Xóa tất cả' : 'Clear all'}
           </Button>
         </View>
       )}
 
-      {/* Loading state */}
       {isLoading && items.length === 0 && (
         <View style={styles.centerContainer}>
           <ActivityIndicator size="large" color={colors.primary} />
         </View>
       )}
 
-      {/* Empty State */}
       {!isLoading && items.length === 0 && (
         <Surface style={styles.emptyCard} elevation={0}>
           <BellOff size={52} color={colors.onSurfaceVariant} />
@@ -179,7 +195,6 @@ export const NotificationsScreen: React.FC<Props> = () => {
         </Surface>
       )}
 
-      {/* Real Notifications List */}
       <View style={styles.list}>
         {items.map((item) => {
           const config = getNotificationIcon(item.type);
@@ -192,26 +207,18 @@ export const NotificationsScreen: React.FC<Props> = () => {
               onPress={() => handleItemPress(item)}
             >
               <Surface
-                style={[
-                  styles.item,
-                  !item.isRead ? styles.unreadItem : styles.readItem,
-                ]}
+                style={[styles.item, !item.isRead ? styles.unreadItem : styles.readItem]}
                 elevation={item.isRead ? 0 : 1}
               >
-                {/* Icon box */}
                 <View style={[styles.iconBox, { backgroundColor: config.bg }]}>
                   <IconComp size={22} color={config.color} />
                 </View>
 
-                {/* Text Box */}
                 <View style={styles.textBox}>
                   <View style={styles.titleRow}>
                     <Text
                       variant="titleSmall"
-                      style={[
-                        styles.itemTitle,
-                        !item.isRead ? styles.unreadTitle : undefined,
-                      ]}
+                      style={[styles.itemTitle, !item.isRead ? styles.unreadTitle : undefined]}
                       numberOfLines={1}
                     >
                       {item.title}
@@ -226,7 +233,6 @@ export const NotificationsScreen: React.FC<Props> = () => {
                   </Text>
                 </View>
 
-                {/* Delete / Indicator icon */}
                 <View style={styles.itemActions}>
                   {!item.isRead && <View style={styles.unreadDot} />}
                   <TouchableOpacity
@@ -267,6 +273,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.md,
   },
+  headerTextCol: {
+    flex: 1,
+  },
   headerIconBox: {
     width: 44,
     height: 44,
@@ -289,6 +298,9 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: spacing.xs,
     marginBottom: spacing.xs,
+  },
+  clearAllBtn: {
+    marginLeft: 'auto',
   },
   centerContainer: {
     padding: spacing.xl,
@@ -331,7 +343,7 @@ const styles = StyleSheet.create({
   },
   unreadItem: {
     borderColor: colors.primary,
-    backgroundColor: '#FCFCFD',
+    backgroundColor: colors.surface,
   },
   readItem: {
     opacity: 0.85,

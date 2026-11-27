@@ -1,11 +1,11 @@
 import React from 'react';
 import { StyleSheet, View, ScrollView } from 'react-native';
-import { Card, Text, Chip, Surface, Divider } from 'react-native-paper';
+import { Card, Text, Chip } from 'react-native-paper';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { Info, Cpu, Sparkles } from 'lucide-react-native';
 import { AppStackParamList } from '../../../navigation/types';
 import { useI18n } from '../../../i18n/useI18n';
 import { colors, spacing, borderRadius } from '../../../theme/tokens';
-import { Info, Cpu, Database, Smartphone, Sparkles } from 'lucide-react-native';
 
 type Props = NativeStackScreenProps<AppStackParamList, 'About'>;
 
@@ -14,12 +14,16 @@ const TECH_STACK = [
   'TypeScript',
   'Firebase Auth',
   'Firebase RTDB',
+  'AsyncStorage Local-First',
   'Google ML Kit OCR',
   'Qwen 2.5 SLM (llama.rn)',
   'Redux Toolkit',
   'React Native Paper',
   'Lucide Icons',
 ];
+
+const renderCpuIcon = ({ size }: { size: number }) => <Cpu size={size} color={colors.primary} />;
+const renderInfoIcon = ({ size }: { size: number }) => <Info size={size} color={colors.primary} />;
 
 export const AboutScreen: React.FC<Props> = () => {
   const { t, language } = useI18n();
@@ -44,10 +48,7 @@ export const AboutScreen: React.FC<Props> = () => {
       </Card>
 
       <Card style={styles.card} mode="outlined">
-        <Card.Title
-          title={t.about.techStack}
-          left={({ size }) => <Cpu size={size} color={colors.primary} />}
-        />
+        <Card.Title title={t.about.techStack} left={renderCpuIcon} />
         <Card.Content>
           <View style={styles.chipGrid}>
             {TECH_STACK.map((tech) => (
@@ -62,14 +63,14 @@ export const AboutScreen: React.FC<Props> = () => {
       <Card style={styles.card} mode="outlined">
         <Card.Title
           title={language === 'vi' ? 'Tiêu chí đồ án đạt được' : 'Project Requirements Met'}
-          left={({ size }) => <Info size={size} color={colors.primary} />}
+          left={renderInfoIcon}
         />
         <Card.Content style={styles.checklist}>
           <Text variant="bodyMedium" style={styles.checkItem}>
             ✓ Hơn 20 màn hình hoàn chỉnh (23+ Screens).
           </Text>
           <Text variant="bodyMedium" style={styles.checkItem}>
-            ✓ Đồng bộ thời gian thực hai chiều với Firebase Realtime Database.
+            ✓ Lưu trữ cục bộ bền vững & đồng bộ hai chiều với Firebase Realtime Database.
           </Text>
           <Text variant="bodyMedium" style={styles.checkItem}>
             ✓ Tích hợp 2 tính năng AI: Google ML Kit OCR on-device & Trợ lý tài chính phân tích bất thường.

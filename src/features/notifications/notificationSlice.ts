@@ -216,7 +216,14 @@ export const addRealNotification = createAsyncThunk<
 export const notificationSlice = createSlice({
   name: 'notifications',
   initialState,
-  reducers: {},
+  reducers: {
+    resetNotificationState: (state) => {
+      state.items = [];
+      state.unreadCount = 0;
+      state.isLoading = false;
+      state.error = null;
+    },
+  },
   extraReducers: (builder) => {
     builder
       // Fetch
@@ -277,5 +284,7 @@ export const notificationSlice = createSlice({
       });
   },
 });
+
+export const { resetNotificationState } = notificationSlice.actions;
 
 export default notificationSlice.reducer;

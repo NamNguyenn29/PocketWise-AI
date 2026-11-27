@@ -2,15 +2,27 @@ import React, { useState, useEffect } from 'react';
 import { StyleSheet, View, ScrollView } from 'react-native';
 import { Card, Text, Button, TextInput, HelperText, Surface, Chip } from 'react-native-paper';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { TrendingUp, Check, ChevronLeft, ChevronRight } from 'lucide-react-native';
 import { AppStackParamList } from '../../../navigation/types';
 import { useAppDispatch, useAppSelector } from '../../../app/store';
 import { updateMonthlyIncome, fetchMonthlyIncome, setSelectedMonth } from '../incomeSlice';
 import { formatVND } from '../../../shared/utils/currency';
 import { useI18n } from '../../../i18n/useI18n';
 import { colors, spacing, borderRadius } from '../../../theme/tokens';
-import { Wallet, TrendingUp, Check, ChevronLeft, ChevronRight } from 'lucide-react-native';
 
 type Props = NativeStackScreenProps<AppStackParamList, 'Income'>;
+
+const renderChevronLeftIcon = ({ size, color }: { size: number; color: string }) => (
+  <ChevronLeft size={size} color={color} />
+);
+
+const renderChevronRightIcon = ({ size, color }: { size: number; color: string }) => (
+  <ChevronRight size={size} color={color} />
+);
+
+const renderCheckIcon = ({ size, color }: { size: number; color: string }) => (
+  <Check size={size} color={color} />
+);
 
 export const IncomeScreen: React.FC<Props> = ({ navigation }) => {
   const dispatch = useAppDispatch();
@@ -27,7 +39,6 @@ export const IncomeScreen: React.FC<Props> = ({ navigation }) => {
   );
   const [success, setSuccess] = useState(false);
 
-  // Compute previous and next months
   const [yearStr, monthStr] = selectedMonth.split('-');
   const year = parseInt(yearStr, 10);
   const month = parseInt(monthStr, 10);
@@ -39,7 +50,6 @@ export const IncomeScreen: React.FC<Props> = ({ navigation }) => {
   const nextYearNum = month === 12 ? year + 1 : year;
   const nextMonthString = `${nextYearNum}-${String(nextMonthNum).padStart(2, '0')}`;
 
-  // Available months with data or current
   const availableMonths = Array.from(
     new Set([
       selectedMonth,
@@ -47,16 +57,16 @@ export const IncomeScreen: React.FC<Props> = ({ navigation }) => {
         .filter((tr) => !tr.deletedAt)
         .map((tr) => tr.transactionDate.substring(0, 7)),
     ])
-  ).sort().reverse();
+  )
+    .sort()
+    .reverse();
 
-  // Fetch monthly income whenever selectedMonth or auth.uid changes
   useEffect(() => {
     if (auth.uid) {
       dispatch(fetchMonthlyIncome({ uid: auth.uid, month: selectedMonth }));
     }
   }, [dispatch, auth.uid, selectedMonth]);
 
-  // Sync local inputs when currentMonthIncome arrives from Redux or changes
   useEffect(() => {
     if (currentMonthIncome) {
       setFixedAmount(currentMonthIncome.amount ? String(currentMonthIncome.amount) : '');
@@ -73,7 +83,9 @@ export const IncomeScreen: React.FC<Props> = ({ navigation }) => {
   };
 
   const handleSave = async () => {
-    if (!auth.uid) return;
+    if (!auth.uid) {
+      return;
+    }
     const fixed = parseInt(fixedAmount.replace(/[.,\s]/g, ''), 10) || 0;
     const variable = parseInt(variableAmount.replace(/[.,\s]/g, ''), 10) || 0;
 
@@ -101,13 +113,12 @@ export const IncomeScreen: React.FC<Props> = ({ navigation }) => {
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      {/* Month Navigator */}
       <Surface style={styles.monthNav} elevation={1}>
         <Button
           mode="text"
           compact
           onPress={() => handleMonthChange(prevMonthString)}
-          icon={({ size, color }) => <ChevronLeft size={size} color={color} />}
+          icon={renderChevronLeftIcon}
         >
           {prevMonthString}
         </Button>
@@ -118,14 +129,13 @@ export const IncomeScreen: React.FC<Props> = ({ navigation }) => {
           mode="text"
           compact
           onPress={() => handleMonthChange(nextMonthString)}
-          contentStyle={{ flexDirection: 'row-reverse' }}
-          icon={({ size, color }) => <ChevronRight size={size} color={color} />}
+          contentStyle={styles.reverseRow}
+          icon={renderChevronRightIcon}
         >
           {nextMonthString}
         </Button>
       </Surface>
 
-      {/* Available Months Quick Selector */}
       {availableMonths.length > 1 && (
         <View style={styles.monthsPillRow}>
           <Text variant="bodySmall" style={styles.monthsPillLabel}>
@@ -146,7 +156,6 @@ export const IncomeScreen: React.FC<Props> = ({ navigation }) => {
         </View>
       )}
 
-      {/* Summary Card */}
       <Card style={styles.heroCard} mode="elevated">
         <Card.Content style={styles.heroContent}>
           <TrendingUp size={32} color={colors.primary} />
@@ -159,7 +168,6 @@ export const IncomeScreen: React.FC<Props> = ({ navigation }) => {
         </Card.Content>
       </Card>
 
-      {/* Inputs Form */}
       <Card style={styles.card} mode="outlined">
         <Card.Title title={language === 'vi' ? 'Thiết lập nguồn thu nhập' : 'Income Streams'} />
         <Card.Content style={styles.form}>
@@ -185,7 +193,11 @@ export const IncomeScreen: React.FC<Props> = ({ navigation }) => {
 
           <View>
             <TextInput
-              label={language === 'vi' ? 'Thu nhập phụ / Thưởng / Đầu tư (VNĐ)' : 'Freelance / Bonus / Investment (VND)'}
+              label={
+                language === 'vi'
+                  ? 'Thu nhập phụ / Thưởng / Đầu tư (VNĐ)'
+                  : 'Freelance / Bonus / Investment (VND)'
+              }
               placeholder="3000000"
               value={variableAmount}
               onChangeText={(val) => {
@@ -211,7 +223,7 @@ export const IncomeScreen: React.FC<Props> = ({ navigation }) => {
 
           <Button
             mode="contained"
-            icon={({ size, color }) => <Check size={size} color={color} />}
+            icon={renderCheckIcon}
             onPress={handleSave}
             style={styles.saveBtn}
             contentStyle={styles.btnContent}
@@ -240,6 +252,9 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     padding: spacing.xs,
     borderRadius: borderRadius.md,
+  },
+  reverseRow: {
+    flexDirection: 'row-reverse',
   },
   monthNavTitle: {
     fontWeight: '700',

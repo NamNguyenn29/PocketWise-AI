@@ -1,14 +1,15 @@
 import { SyncQueue } from '../src/data/sync/syncQueue';
 import { SyncEngine } from '../src/data/sync/syncEngine';
-import { MockRemoteDatabase } from '../src/data/firebase/mockRemoteDatabase';
+import { MockRemoteDatabase } from './testDoubles';
 
 describe('Firebase Sync Engine & Offline Queue (Phase 5)', () => {
   let queue: SyncQueue;
   let remoteDb: MockRemoteDatabase;
   let engine: SyncEngine;
 
-  beforeEach(() => {
-    queue = new SyncQueue();
+  beforeEach(async () => {
+    queue = new SyncQueue(`@test/sync_queue_${Date.now()}_${Math.random()}`);
+    await queue.clear();
     remoteDb = new MockRemoteDatabase();
     engine = new SyncEngine(queue, remoteDb);
   });
@@ -109,5 +110,23 @@ describe('Firebase Sync Engine & Offline Queue (Phase 5)', () => {
 
     const data = await remoteDb.get<any>('/users/user_456/transactions/tx_stable_id');
     expect(data.amount).toBe(50000);
+  });
+
+  it('rehydrates pending operations across SyncQueue restarts via AsyncStorage', async () => {
+    const sharedKey = `@test/persist_queue_${Date.now()}`;
+    const firstQueue = new SyncQueue(sharedKey);
+    await firstQueue.enqueue({
+      uid: 'user_restart',
+      entityType: 'transaction',
+      entityId: 'tx_offline_1',
+      action: 'upsert',
+      payload: { id: 'tx_offline_1', amount: 120000 },
+    });
+
+    // Simulate app restart with a brand new SyncQueue instance reading the same storage key
+    const restartedQueue = new SyncQueue(sharedKey);
+    const recoveredOps = await restartedQueue.getPendingOperations('user_restart');
+    expect(recoveredOps).toHaveLength(1);
+    expect(recoveredOps[0].entityId).toBe('tx_offline_1');
   });
 });

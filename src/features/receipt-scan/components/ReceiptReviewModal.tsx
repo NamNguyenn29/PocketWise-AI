@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { StyleSheet, View, ScrollView } from 'react-native';
 import { Modal, Portal, Text, TextInput, Button, Chip, Surface, HelperText } from 'react-native-paper';
-import { AlertCircle, CheckCircle2 } from 'lucide-react-native';
+import { AlertCircle, CheckCircle2, FileText, Check } from 'lucide-react-native';
 import { Receipt } from '../../../domain/entities/receipt';
 import { ValidatedReceiptExtraction } from '../../../ai/extraction/extraction.schema';
 import { ConsistencyReport } from '../../../ai/extraction/consistencyChecker';
@@ -24,6 +24,20 @@ type Props = {
   }) => void;
 };
 
+const renderFileTextIcon = ({ size, color }: { size: number; color: string }) => (
+  <FileText size={size} color={color} />
+);
+
+const renderSelectedChipCheck = () => <Check size={14} color={colors.onPrimary} />;
+
+const getLocalTodayIso = (): string => {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+};
+
 export const ReceiptReviewModal: React.FC<Props> = ({
   visible,
   draft,
@@ -37,15 +51,17 @@ export const ReceiptReviewModal: React.FC<Props> = ({
   const [totalStr, setTotalStr] = useState('');
   const [categoryId, setCategoryId] = useState('cat_food');
   const [note, setNote] = useState('');
+  const [showRawOcr, setShowRawOcr] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (draft && extraction) {
       setMerchant(draft.merchantName || '');
-      setDate(draft.receiptDate || new Date().toISOString().split('T')[0]);
+      setDate(draft.receiptDate || getLocalTodayIso());
       setTotalStr(draft.total ? String(draft.total) : '');
       setCategoryId(extraction.suggestedCategoryId || 'cat_food');
       setNote('');
+      setShowRawOcr(false);
       setError(null);
     }
   }, [draft, extraction, visible]);
@@ -72,6 +88,8 @@ export const ReceiptReviewModal: React.FC<Props> = ({
   };
 
   const expenseCategories = DEFAULT_CATEGORIES.filter((c) => c.type === 'expense');
+  const allWarnings = [...(consistency?.warnings || []), ...(extraction?.uncertainties || [])];
+  const extractedItems = extraction?.items || [];
 
   return (
     <Portal>
@@ -81,19 +99,18 @@ export const ReceiptReviewModal: React.FC<Props> = ({
             Kiểm tra & Xác nhận hóa đơn
           </Text>
           <Text variant="bodySmall" style={styles.subtitle}>
-            PocketWise đã bóc tách dữ liệu dưới đây. Hãy kiểm tra và điều chỉnh trước khi xác nhận.
+            Vui lòng kiểm tra lại tên cửa hàng, ngày giao dịch, tổng tiền thanh toán và chọn danh mục trước khi lưu.
           </Text>
 
-          {/* Warnings & Discrepancies Alert */}
-          {consistency && consistency.warnings.length > 0 ? (
+          {allWarnings.length > 0 ? (
             <Surface style={styles.warningSurface} elevation={0}>
               <View style={styles.warningHeader}>
-                <AlertCircle size={20} color={colors.warning} />
+                <AlertCircle size={18} color={colors.warning} />
                 <Text variant="labelMedium" style={styles.warningTitle}>
-                  Lưu ý từ hệ thống bóc tách:
+                  Lưu ý kiểm tra:
                 </Text>
               </View>
-              {consistency.warnings.map((w, idx) => (
+              {allWarnings.map((w, idx) => (
                 <Text key={idx} variant="bodySmall" style={styles.warningText}>
                   • {w}
                 </Text>
@@ -104,11 +121,32 @@ export const ReceiptReviewModal: React.FC<Props> = ({
               <View style={styles.warningHeader}>
                 <CheckCircle2 size={18} color={colors.primary} />
                 <Text variant="labelMedium" style={styles.validText}>
-                  Số liệu hóa đơn khớp và hợp lệ!
+                  Đã nhận diện khớp thông tin hóa đơn!
                 </Text>
               </View>
             </Surface>
           )}
+
+          {draft?.rawOcrText ? (
+            <View>
+              <Button
+                mode="text"
+                compact
+                onPress={() => setShowRawOcr((prev) => !prev)}
+                style={styles.ocrToggleBtn}
+                icon={renderFileTextIcon}
+              >
+                {showRawOcr ? 'Ẩn văn bản OCR gốc' : 'Xem văn bản trên hóa đơn gốc'}
+              </Button>
+              {showRawOcr && (
+                <Surface style={styles.ocrPreviewBox} elevation={0}>
+                  <Text variant="bodySmall" style={styles.ocrPreviewText}>
+                    {draft.rawOcrText}
+                  </Text>
+                </Surface>
+              )}
+            </View>
+          ) : null}
 
           <TextInput
             label="Cửa hàng / Đơn vị"
@@ -125,12 +163,12 @@ export const ReceiptReviewModal: React.FC<Props> = ({
               onChangeText={setDate}
               mode="outlined"
               placeholder="2026-11-14"
-              style={[styles.input, { flex: 1 }]}
+              style={[styles.input, styles.dateInput]}
             />
             <Button
               mode="contained-tonal"
               compact
-              onPress={() => setDate(new Date().toISOString().split('T')[0])}
+              onPress={() => setDate(getLocalTodayIso())}
               style={styles.todayBtn}
             >
               Hôm nay
@@ -138,54 +176,62 @@ export const ReceiptReviewModal: React.FC<Props> = ({
           </View>
 
           <TextInput
-            label="Tổng tiền (VNĐ)"
+            label="Tổng tiền thanh toán (VNĐ)"
             value={totalStr}
             onChangeText={(val) => {
               setTotalStr(val);
-              if (error) setError(null);
+              if (error) {
+                setError(null);
+              }
             }}
             keyboardType="numeric"
             mode="outlined"
             style={styles.input}
           />
 
+          {extractedItems.length > 0 ? (
+            <Surface style={styles.itemsBox} elevation={0}>
+              <Text variant="labelMedium" style={styles.itemsHeader}>
+                Món hàng bóc tách ({extractedItems.length}):
+              </Text>
+              {extractedItems.slice(0, 6).map((item, idx) => (
+                <View key={`${item.name}_${idx}`} style={styles.itemRow}>
+                  <Text variant="bodySmall" style={styles.itemName} numberOfLines={1}>
+                    {item.quantity && item.quantity > 1 ? `${item.quantity}x ` : ''}
+                    {item.name}
+                  </Text>
+                  <Text variant="bodySmall" style={styles.itemPrice}>
+                    {item.totalPrice ? formatVND(item.totalPrice) : '-'}
+                  </Text>
+                </View>
+              ))}
+            </Surface>
+          ) : null}
+
           <Text variant="labelMedium" style={styles.label}>
             Danh mục chi tiêu
           </Text>
           <View style={styles.chipGrid}>
-            {expenseCategories.map((c) => (
-              <Chip
-                key={c.id}
-                selected={categoryId === c.id}
-                onPress={() => setCategoryId(c.id)}
-                style={styles.chip}
-              >
-                {c.name}
-              </Chip>
-            ))}
+            {expenseCategories.map((c) => {
+              const isSelected = categoryId === c.id;
+              return (
+                <Chip
+                  key={c.id}
+                  selected={isSelected}
+                  showSelectedCheck={false}
+                  icon={isSelected ? renderSelectedChipCheck : undefined}
+                  onPress={() => setCategoryId(c.id)}
+                  style={[styles.chip, isSelected ? styles.chipSelected : undefined]}
+                  textStyle={isSelected ? styles.chipTextSelected : styles.chipText}
+                >
+                  {c.name}
+                </Chip>
+              );
+            })}
           </View>
 
-          {/* Extracted items breakdown */}
-          {extraction && extraction.items.length > 0 ? (
-            <View style={styles.itemsSection}>
-              <Text variant="labelMedium" style={styles.label}>
-                Các món hàng bóc tách ({extraction.items.length})
-              </Text>
-              {extraction.items.map((item, i) => (
-                <View key={i} style={styles.itemRow}>
-                  <Text variant="bodySmall" style={styles.itemName}>
-                    {item.name}
-                  </Text>
-                  <Text variant="labelSmall" style={styles.itemPrice}>
-                    {formatVND(item.totalPrice || 0)}
-                  </Text>
-                </View>
-              ))}
-            </View>
-          ) : null}
-
           <TextInput
-            label="Ghi chú thêm"
+            label="Ghi chú thêm (tùy chọn)"
             value={note}
             onChangeText={setNote}
             mode="outlined"
@@ -225,14 +271,14 @@ const styles = StyleSheet.create({
   },
   subtitle: {
     color: colors.onSurfaceVariant,
-    marginBottom: spacing.xs,
+    marginBottom: 2,
   },
   warningSurface: {
-    backgroundColor: '#FEF3C7',
+    backgroundColor: colors.secondaryContainer,
     padding: spacing.sm,
     borderRadius: borderRadius.sm,
     borderWidth: 1,
-    borderColor: '#FDE68A',
+    borderColor: colors.warning,
     gap: 4,
   },
   validSurface: {
@@ -247,14 +293,30 @@ const styles = StyleSheet.create({
   },
   warningTitle: {
     fontWeight: '600',
-    color: '#92400E',
+    color: colors.onSecondaryContainer,
   },
   warningText: {
-    color: '#92400E',
+    color: colors.onSecondaryContainer,
   },
   validText: {
     fontWeight: '600',
     color: colors.onPrimaryContainer,
+  },
+  ocrToggleBtn: {
+    alignSelf: 'flex-start',
+  },
+  ocrPreviewBox: {
+    backgroundColor: colors.surfaceVariant,
+    padding: spacing.sm,
+    borderRadius: borderRadius.sm,
+    borderWidth: 1,
+    borderColor: colors.outline,
+  },
+  ocrPreviewText: {
+    color: colors.onSurfaceVariant,
+    fontFamily: 'monospace',
+    fontSize: 12,
+    lineHeight: 17,
   },
   input: {
     backgroundColor: colors.surface,
@@ -264,13 +326,41 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.sm,
   },
+  dateInput: {
+    flex: 1,
+  },
   todayBtn: {
     borderRadius: borderRadius.sm,
     marginTop: 6,
   },
+  itemsBox: {
+    backgroundColor: colors.surfaceVariant,
+    padding: spacing.sm,
+    borderRadius: borderRadius.sm,
+    gap: 4,
+  },
+  itemsHeader: {
+    fontWeight: '600',
+    color: colors.onSurface,
+  },
+  itemRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  itemName: {
+    flex: 1,
+    color: colors.onSurfaceVariant,
+  },
+  itemPrice: {
+    fontWeight: '600',
+    color: colors.onSurface,
+  },
   label: {
     color: colors.onSurfaceVariant,
     marginTop: spacing.xs,
+    fontWeight: '600',
   },
   chipGrid: {
     flexDirection: 'row',
@@ -278,25 +368,19 @@ const styles = StyleSheet.create({
     gap: spacing.xs,
   },
   chip: {
-    marginBottom: spacing.xs,
-  },
-  itemsSection: {
     backgroundColor: colors.surfaceVariant,
-    padding: spacing.sm,
     borderRadius: borderRadius.sm,
-    gap: 4,
   },
-  itemRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
+  chipSelected: {
+    backgroundColor: colors.primary,
   },
-  itemName: {
+  chipText: {
     color: colors.onSurface,
-    flex: 1,
+    fontWeight: '500',
   },
-  itemPrice: {
-    fontWeight: '600',
-    color: colors.onSurface,
+  chipTextSelected: {
+    color: colors.onPrimary,
+    fontWeight: '700',
   },
   btnRow: {
     flexDirection: 'row',
